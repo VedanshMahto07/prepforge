@@ -3,7 +3,10 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { evaluateInterview, generateStudyPlan } from "../Services/Gemini.js";
-import { saveSessionWithSync } from "../Services/HistoryStorage.js";
+import {
+  publishSessionForShare,
+  saveSessionWithSync,
+} from "../Services/HistoryStorage.js";
 import {
   enrichBookmarkAnswers,
   getBookmarks,
@@ -39,6 +42,8 @@ export default function Results() {
   );
   const [evalError, setEvalError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [shareMsg, setShareMsg] = useState("");
+  const [challengeCopied, setChallengeCopied] = useState(false);
   const [bookmarks, setBookmarks] = useState(() => getBookmarks());
   const [studyPlan, setStudyPlan] = useState(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
@@ -86,7 +91,7 @@ export default function Results() {
         );
         setAnalysis(result);
         if (result?.questionScores) {
-          enrichBookmarkAnswers(questions, result.questionScores);
+          enrichBookmarkAnswers(questions, result.questionScores, user?.id);
         }
         saveSessionWithSync(
           {
@@ -246,13 +251,60 @@ export default function Results() {
   };
 
   const handleToggleBookmark = (questionText, suggestedAnswer) => {
-    const updated = toggleBookmarkItem({
-      question: questionText,
-      role,
-      difficulty,
-      suggestedAnswer,
-    });
+    const updated = toggleBookmarkItem(
+      {
+        question: questionText,
+        role,
+        difficulty,
+        suggestedAnswer,
+      },
+      user?.id
+    );
     setBookmarks(updated);
+  };
+
+  const handleShareReport = async () => {
+    try {
+      const shareUrl = await publishSessionForShare(
+        {
+          id: sessionId,
+          role,
+          difficulty,
+          interviewType,
+          questions,
+          answers,
+          isFallback,
+          overallScore: analysis?.overallScore ?? null,
+          analysis,
+          createdAt,
+        },
+        user?.id
+      );
+      await navigator.clipboard.writeText(shareUrl);
+      setShareMsg("Public link copied");
+      setTimeout(() => setShareMsg(""), 3000);
+    } catch (err) {
+      setShareMsg(err.message || "Sign in to share");
+      setTimeout(() => setShareMsg(""), 3000);
+    }
+  };
+
+  const handleCopyChallenge = async () => {
+    try {
+      const payload = {
+        role,
+        difficulty,
+        interviewType,
+        questions,
+      };
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      const url = `${window.location.origin}/setup?challenge=${encodeURIComponent(encoded)}`;
+      await navigator.clipboard.writeText(url);
+      setChallengeCopied(true);
+      setTimeout(() => setChallengeCopied(false), 2500);
+    } catch {
+      // Ignore clipboard error
+    }
   };
 
   const handleGenerateStudyPlan = async () => {
@@ -331,6 +383,20 @@ export default function Results() {
                 className="rounded-lg border border-white/[0.1] bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
               >
                 Export PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleShareReport}
+                className="rounded-lg border border-white/[0.1] bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+              >
+                {shareMsg || "Share Scorecard"}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyChallenge}
+                className="rounded-lg border border-white/[0.1] bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+              >
+                {challengeCopied ? "✓ Challenge Copied" : "Copy Challenge Link"}
               </button>
               {!isFallback && analysis && !studyPlan && (
                 <button

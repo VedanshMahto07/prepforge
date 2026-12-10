@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { roles } from "../Data/Roles.js";
@@ -41,7 +41,19 @@ const quickFocusChips = [
 export default function Setup() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [defaults] = useState(() => getUserSettings());
+
+  const challengeData = useMemo(() => {
+    const raw = searchParams.get("challenge");
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+      return Array.isArray(parsed?.questions) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, [searchParams]);
 
   const [selectedRole, setSelectedRole] = useState(
     location.state?.preselectedRole || defaults.targetRole || ""
@@ -135,6 +147,37 @@ export default function Setup() {
               Customize your role, company track, interview style, timer, and resume context.
             </p>
           </div>
+
+          {challengeData && (
+            <div className="mb-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-indigo-400/30 bg-indigo-500/10 p-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-indigo-300">
+                  Peer Interview Challenge
+                </p>
+                <p className="mt-1 text-sm font-medium text-white">
+                  {challengeData.role} • {challengeData.interviewType || "Technical"} •{" "}
+                  {challengeData.difficulty} ({challengeData.questions.length} Questions)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/interview", {
+                    state: {
+                      role: challengeData.role,
+                      difficulty: challengeData.difficulty,
+                      count: challengeData.questions.length,
+                      interviewType: challengeData.interviewType || "Technical",
+                      customQuestions: challengeData.questions,
+                    },
+                  })
+                }
+                className="shrink-0 rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+              >
+                Accept Challenge →
+              </button>
+            </div>
+          )}
 
           {error && (
             <div className="mb-8 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">

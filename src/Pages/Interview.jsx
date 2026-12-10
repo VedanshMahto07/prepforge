@@ -12,12 +12,14 @@ import {
   getBookmarks,
   toggleBookmarkItem,
 } from "../Services/UserDataStorage.js";
+import { useAuth } from "../Context/AuthContext.jsx";
 
 const codeLanguages = ["JavaScript", "TypeScript", "Python", "Java", "SQL"];
 
 export default function Interview() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
 
   const state = location.state;
   const role = state?.role;
@@ -291,11 +293,14 @@ export default function Interview() {
   };
 
   const handleToggleBookmark = () => {
-    const updated = toggleBookmarkItem({
-      question: activeQuestionText,
-      role,
-      difficulty,
-    });
+    const updated = toggleBookmarkItem(
+      {
+        question: activeQuestionText,
+        role,
+        difficulty,
+      },
+      user?.id
+    );
     setBookmarks(updated);
   };
 

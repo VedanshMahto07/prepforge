@@ -374,6 +374,72 @@ Return plain text only.
 }
 
 // ====================
+// ATS Resume vs JD Match Analyzer
+// ====================
+
+export async function analyzeResumeMatch(
+  role = "Software Engineer",
+  resumeText = "",
+  jobDescription = ""
+) {
+  const cacheKey = `ats:${hashString(
+    `${role}|${resumeText.slice(0, 800)}|${jobDescription.slice(0, 800)}`
+  )}`;
+  const cached = getCachedValue(cacheKey, EVALUATION_CACHE_TTL_MS);
+  if (cached && typeof cached.matchScore === "number") return cached;
+
+  const payload = { role, resumeText, jobDescription };
+  let analysis;
+  try {
+    analysis = await callGeminiProxy("analyzeResumeMatch", payload);
+  } catch {
+    analysis = await runWithKeyRotation(async (genAI) => {
+      const model = genAI.getGenerativeModel({
+        model: "gemini-2.5-flash-lite",
+        generationConfig: { responseMimeType: "application/json" },
+      });
+
+      const prompt = `
+You are an expert Technical Recruiter and ATS Resume Specialist.
+Compare the candidate's resume against the target role and job description.
+
+Target Role: ${role}
+
+Candidate Resume:
+${resumeText.trim().slice(0, 3500)}
+
+Job Description:
+${jobDescription.trim().slice(0, 3000) || `Standard industry expectations for ${role}`}
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "matchScore": 78,
+  "verdict": "Strong Fit",
+  "matchedKeywords": ["React", "TypeScript", "REST APIs"],
+  "missingKeywords": ["GraphQL", "CI/CD", "Unit Testing"],
+  "improvements": [
+    "Quantify latency or conversion improvements in your recent project."
+  ],
+  "rewrittenBullets": [
+    {
+      "original": "Built a web app with React",
+      "improved": "Architected a React & TypeScript SPA serving 10k+ monthly users, reducing initial load time by 35%."
+    }
+  ]
+}
+`;
+      const result = await model.generateContent(prompt);
+      return extractJson(result.response.text(), "object");
+    });
+  }
+
+  if (analysis && typeof analysis.matchScore === "number") {
+    setCachedValue(cacheKey, analysis);
+  }
+  return analysis;
+}
+
+// ====================
 // AI Prep Mentor (Resume + Concept Coach)
 // ====================
 

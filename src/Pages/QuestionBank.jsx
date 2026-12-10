@@ -6,6 +6,7 @@ import { roles } from "../Data/Roles.js";
 import { difficulties } from "../Data/Difficulties.js";
 import { fallbackQuestions } from "../Data/FallBackQuestions.js";
 import { fallbackAnswers } from "../Data/FallBackAnswers.js";
+import { useAuth } from "../Context/AuthContext.jsx";
 import {
   getBookmarks,
   getUserSettings,
@@ -32,6 +33,7 @@ const roleToKey = {
 
 export default function QuestionBank() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [selectedRole, setSelectedRole] = useState(
     () => getUserSettings().targetRole || roles[0]
   );
@@ -79,12 +81,15 @@ export default function QuestionBank() {
   );
 
   const handleToggleBookmark = (questionText) => {
-    const updated = toggleBookmarkItem({
-      question: questionText,
-      role: selectedRole,
-      difficulty: selectedDifficulty,
-      suggestedAnswer: fallbackAnswers[questionText] || "",
-    });
+    const updated = toggleBookmarkItem(
+      {
+        question: questionText,
+        role: selectedRole,
+        difficulty: selectedDifficulty,
+        suggestedAnswer: fallbackAnswers[questionText] || "",
+      },
+      user?.id
+    );
     setBookmarks(updated);
   };
 

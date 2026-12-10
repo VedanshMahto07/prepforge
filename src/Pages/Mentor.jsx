@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { roles } from "../Data/Roles.js";
-import { askMentor } from "../Services/Gemini.js";
+import { analyzeResumeMatch, askMentor } from "../Services/Gemini.js";
 import { extractTextFromResumeFile } from "../Services/ResumeParser.js";
 import { getUserSettings } from "../Services/UserDataStorage.js";
 
@@ -35,6 +35,7 @@ export default function Mentor() {
   const navigate = useNavigate();
   const [defaults] = useState(() => getUserSettings());
 
+  const [activeTab, setActiveTab] = useState("chat"); // "chat" | "ats"
   const [targetRole, setTargetRole] = useState(
     defaults.targetRole || "Software Engineer"
   );
@@ -43,15 +44,22 @@ export default function Mentor() {
   const [parsingResume, setParsingResume] = useState(false);
   const [parseError, setParseError] = useState("");
 
+  // Mentor Chat state
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: "welcome",
       sender: "ai",
-      text: "Welcome to PrepForge AI Mentor. Upload your resume on the left for a tailored review, or ask me to break down any technical or behavioral interview topic you want to master.",
+      text: "Welcome to PrepForge AI Mentor. Upload your resume on the left for a tailored review, switch to ATS & JD Match to score your resume against a job description, or ask me to break down any interview topic.",
     },
   ]);
+
+  // ATS & JD Match state
+  const [jobDescription, setJobDescription] = useState("");
+  const [atsResult, setAtsResult] = useState(null);
+  const [analyzingAts, setAnalyzingAts] = useState(false);
+  const [atsError, setAtsError] = useState("");
 
   const chatContainerRef = useRef(null);
   const nextIdRef = useRef(1);
@@ -61,12 +69,6 @@ export default function Mentor() {
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
-
-  useEffect(() => {
-    if (sending) {
-      scrollChatToBottom();
-    }
-  }, [sending]);
 
   const handleResumeUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -95,6 +97,8 @@ export default function Mentor() {
     const textToSend = (customText ?? input).trim();
     if (!textToSend || sending) return;
 
+    if (activeTab !== "chat") setActiveTab("chat");
+
     const nextId = () => {
       nextIdRef.current += 1;
       return nextIdRef.current;
@@ -110,6 +114,7 @@ export default function Mentor() {
     setMessages(updatedMessages);
     if (!customText) setInput("");
     setSending(true);
+    setTimeout(scrollChatToBottom, 30);
 
     try {
       const reply = await askMentor(
@@ -136,6 +141,29 @@ export default function Mentor() {
     }
   };
 
+  const handleAnalyzeAts = async () => {
+    if (!resumeText.trim()) {
+      setAtsError("Please upload or paste your resume on the left first.");
+      return;
+    }
+    setAtsError("");
+    setAnalyzingAts(true);
+    try {
+      const res = await analyzeResumeMatch(targetRole, resumeText, jobDescription);
+      setAtsResult(res);
+    } catch {
+      setAtsError("Unable to run ATS analysis right now. Please try again.");
+    } finally {
+      setAnalyzingAts(false);
+    }
+  };
+
+  const matchScore =
+    typeof atsResult?.matchScore === "number" ? atsResult.matchScore : 0;
+  const gaugeRadius = 38;
+  const gaugeCirc = 2 * Math.PI * gaugeRadius;
+  const gaugeOffset = gaugeCirc - (matchScore / 100) * gaugeCirc;
+
   return (
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
@@ -145,24 +173,51 @@ export default function Mentor() {
           <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-end">
             <div>
               <h1 className="text-3xl font-semibold tracking-tight">
-                AI Mentor &amp; Resume Coach
+                AI Mentor &amp; Resume Intelligence
               </h1>
               <p className="mt-1 text-sm text-zinc-400">
-                Upload your resume for actionable improvements or ask about any concept you want to understand clearly.
+                Get resume feedback, run an ATS &amp; Job Description match score, or master any interview topic.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                navigate("/setup", {
-                  state: { preselectedRole: targetRole },
-                })
-              }
-              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
-            >
-              Practice {targetRole} →
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex rounded-lg border border-white/[0.1] bg-zinc-950 p-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("chat")}
+                  className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+                    activeTab === "chat"
+                      ? "bg-white text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Mentor Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("ats")}
+                  className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+                    activeTab === "ats"
+                      ? "bg-white text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  ATS &amp; JD Match
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/setup", {
+                    state: { preselectedRole: targetRole },
+                  })
+                }
+                className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+              >
+                Practice {targetRole} →
+              </button>
+            </div>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-12">
@@ -264,95 +319,255 @@ export default function Mentor() {
               </div>
             </aside>
 
-            {/* Right Panel: AI Mentor Chat Workspace */}
-            <section className="flex h-[640px] flex-col rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
-              <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-white">
-                    Mentor Session
-                  </h2>
-                  <p className="text-xs text-zinc-500">
-                    Context: {targetRole}
-                    {resumeText.trim() ? " • Resume attached" : ""}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMessages([
-                      {
-                        id: "reset",
-                        sender: "ai",
-                        text: "Conversation cleared. Ask me anything about your resume or any interview topic.",
-                      },
-                    ])
-                  }
-                  className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white"
-                >
-                  Clear Chat
-                </button>
-              </div>
-
-              {/* Messages */}
-              <div
-                ref={chatContainerRef}
-                className="flex-1 space-y-4 overflow-y-auto p-6"
-              >
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex ${
-                      msg.sender === "user" ? "justify-end" : "justify-start"
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                        msg.sender === "user"
-                          ? "bg-white font-medium text-black"
-                          : "border border-white/[0.08] bg-black text-zinc-200"
-                      }`}
-                    >
-                      {msg.sender === "ai" ? formatMentorText(msg.text) : msg.text}
-                    </div>
+            {/* Right Panel: Chat OR ATS & JD Match */}
+            {activeTab === "chat" ? (
+              <section className="flex h-[640px] flex-col rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">
+                      Mentor Session
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      Context: {targetRole}
+                      {resumeText.trim() ? " • Resume attached" : ""}
+                    </p>
                   </div>
-                ))}
-
-                {sending && (
-                  <div className="flex justify-start">
-                    <div className="rounded-2xl border border-white/[0.08] bg-black px-4 py-3 text-xs text-zinc-400">
-                      Thinking...
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Input Bar */}
-              <div className="border-t border-white/[0.08] p-4">
-                <div className="flex items-end gap-3">
-                  <textarea
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSend();
-                      }
-                    }}
-                    placeholder="Ask how to improve your resume, or ask to explain any topic simply..."
-                    rows={2}
-                    className="flex-1 resize-none rounded-xl border border-white/[0.1] bg-black px-4 py-3 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
-                  />
                   <button
                     type="button"
-                    onClick={() => handleSend()}
-                    disabled={!input.trim() || sending}
-                    className="shrink-0 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() =>
+                      setMessages([
+                        {
+                          id: "reset",
+                          sender: "ai",
+                          text: "Conversation cleared. Ask me anything about your resume or any interview topic.",
+                        },
+                      ])
+                    }
+                    className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white"
                   >
-                    Send
+                    Clear Chat
                   </button>
                 </div>
-              </div>
-            </section>
+
+                <div
+                  ref={chatContainerRef}
+                  className="flex-1 space-y-4 overflow-y-auto p-6"
+                >
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${
+                        msg.sender === "user" ? "justify-end" : "justify-start"
+                      }`}
+                    >
+                      <div
+                        className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                          msg.sender === "user"
+                            ? "bg-white font-medium text-black"
+                            : "border border-white/[0.08] bg-black text-zinc-200"
+                        }`}
+                      >
+                        {msg.sender === "ai" ? formatMentorText(msg.text) : msg.text}
+                      </div>
+                    </div>
+                  ))}
+
+                  {sending && (
+                    <div className="flex justify-start">
+                      <div className="rounded-2xl border border-white/[0.08] bg-black px-4 py-3 text-xs text-zinc-400">
+                        Thinking...
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-white/[0.08] p-4">
+                  <div className="flex items-end gap-3">
+                    <textarea
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSend();
+                        }
+                      }}
+                      placeholder="Ask how to improve your resume, or ask to explain any topic simply..."
+                      rows={2}
+                      className="flex-1 resize-none rounded-xl border border-white/[0.1] bg-black px-4 py-3 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSend()}
+                      disabled={!input.trim() || sending}
+                      className="shrink-0 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Send
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="space-y-5 rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    ATS &amp; Job Description Match Analyzer
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Paste a target job description below to score your uploaded resume, uncover missing keywords, and get tailored bullet rewrites.
+                  </p>
+                </div>
+
+                {atsError && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                    {atsError}
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-2 block text-xs font-medium uppercase tracking-wider text-zinc-500">
+                    Target Job Description (Optional)
+                  </label>
+                  <textarea
+                    value={jobDescription}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                    placeholder="Paste the job description here (or leave blank to benchmark against standard expectations for the selected role)..."
+                    rows={4}
+                    className="w-full rounded-xl border border-white/[0.1] bg-black p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAnalyzeAts}
+                    disabled={analyzingAts}
+                    className="rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                  >
+                    {analyzingAts ? "Analyzing Resume..." : "Run ATS Match Check →"}
+                  </button>
+                </div>
+
+                {atsResult && (
+                  <div className="space-y-5 border-t border-white/[0.08] pt-5">
+                    {/* Score + Verdict */}
+                    <div className="flex flex-col items-center gap-5 rounded-2xl border border-white/[0.08] bg-black p-5 sm:flex-row">
+                      <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
+                        <svg className="h-24 w-24 -rotate-90" viewBox="0 0 96 96">
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r={gaugeRadius}
+                            fill="none"
+                            stroke="rgba(255,255,255,0.08)"
+                            strokeWidth="7"
+                          />
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r={gaugeRadius}
+                            fill="none"
+                            stroke={matchScore >= 70 ? "#34d399" : "#fbbf24"}
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                            strokeDasharray={gaugeCirc}
+                            strokeDashoffset={gaugeOffset}
+                          />
+                        </svg>
+                        <span className="absolute font-mono text-lg font-bold text-white">
+                          {matchScore}%
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+                          ATS Match Verdict
+                        </p>
+                        <h3 className="mt-1 text-xl font-semibold text-white">
+                          {atsResult.verdict || "Evaluated"}
+                        </h3>
+                        <p className="mt-1 text-xs text-zinc-400">
+                          Benchmarked for {targetRole}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Keywords */}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-xl border border-emerald-500/20 bg-black p-4">
+                        <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                          Matched Skills
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(atsResult.matchedKeywords || []).map((kw) => (
+                            <span
+                              key={kw}
+                              className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200"
+                            >
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-amber-500/20 bg-black p-4">
+                        <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                          Missing Keywords
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(atsResult.missingKeywords || []).map((kw) => (
+                            <span
+                              key={kw}
+                              className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-200"
+                            >
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Improvements */}
+                    {atsResult.improvements?.length > 0 && (
+                      <div className="rounded-xl border border-white/[0.08] bg-black p-4">
+                        <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                          Recommended Fixes
+                        </p>
+                        <ul className="space-y-1.5">
+                          {atsResult.improvements.map((imp, idx) => (
+                            <li key={idx} className="text-xs text-zinc-300">
+                              • {imp}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {/* Bullet Rewrites */}
+                    {atsResult.rewrittenBullets?.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                          Stronger Bullet Rewrites
+                        </p>
+                        {atsResult.rewrittenBullets.map((b, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-xl border border-white/[0.08] bg-black p-4 text-xs"
+                          >
+                            <p className="text-zinc-500 line-through">
+                              {b.original}
+                            </p>
+                            <p className="mt-1.5 font-medium text-emerald-300">
+                              {b.improved}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         </div>
       </main>

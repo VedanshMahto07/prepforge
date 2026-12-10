@@ -67,12 +67,15 @@ export default function Settings() {
     setSaving(true);
     setSavedMsg("");
 
-    saveUserSettings({
-      targetRole,
-      defaultDifficulty,
-      defaultTimer: Number(defaultTimer),
-      weeklyGoal: Math.max(1, Math.min(30, Number(weeklyGoal) || 5)),
-    });
+    saveUserSettings(
+      {
+        targetRole,
+        defaultDifficulty,
+        defaultTimer: Number(defaultTimer),
+        weeklyGoal: Math.max(1, Math.min(30, Number(weeklyGoal) || 5)),
+      },
+      user?.id
+    );
 
     if (supabase && user && fullName.trim()) {
       try {

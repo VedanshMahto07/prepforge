@@ -231,6 +231,31 @@ export default function Dashboard() {
       return !Number.isNaN(d.getTime()) && d >= weekAgo;
     }).length;
 
+    // Pillar readiness across interview styles
+    const pillars = ["Technical", "Behavioral (STAR)", "System Design", "Mixed"].map(
+      (style) => {
+        const matching = scored.filter(
+          (s) => (s.interviewType || "Technical") === style
+        );
+        const avg = matching.length
+          ? Math.round(
+              matching.reduce((acc, s) => acc + s.overallScore, 0) /
+                matching.length
+            )
+          : null;
+        return { style, count: matching.length, avg };
+      }
+    );
+
+    const readinessTier =
+      avgScore === null
+        ? "Not Assessed"
+        : avgScore >= 80
+        ? "Interview Ready"
+        : avgScore >= 60
+        ? "Building Momentum"
+        : "Needs Practice";
+
     return {
       scoredCount: scored.length,
       avgScore,
@@ -249,6 +274,8 @@ export default function Dashboard() {
       streak,
       activeDays,
       weeklySessions,
+      pillars,
+      readinessTier,
     };
   }, [sessions]);
 
@@ -662,6 +689,40 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* Pillar Readiness Breakdown */}
+          <section className="rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Interview Readiness by Track
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Performance across Technical, Behavioral, System Design, and Mixed rounds
+                </p>
+              </div>
+              <span className="rounded-md border border-white/[0.1] bg-black px-3 py-1 font-mono text-xs font-medium text-emerald-400">
+                {analytics.readinessTier}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {analytics.pillars.map((p) => (
+                <div
+                  key={p.style}
+                  className="rounded-xl border border-white/[0.06] bg-black p-4"
+                >
+                  <p className="text-xs font-medium text-zinc-400">{p.style}</p>
+                  <p className="mt-2 font-mono text-2xl font-bold text-white">
+                    {p.avg !== null ? `${p.avg}%` : "—"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    {p.count} {p.count === 1 ? "session" : "sessions"}
+                  </p>
+                </div>
+              ))}
             </div>
           </section>
 

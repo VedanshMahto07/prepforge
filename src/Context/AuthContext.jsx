@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { isSupabaseConfigured, supabase } from "../Services/Supabase.js";
+import { fetchCloudPreferences } from "../Services/UserDataStorage.js";
 
 const AuthContext = createContext({
   user: null,
@@ -19,14 +20,22 @@ export function AuthProvider({ children }) {
     if (!supabase) return;
 
     supabase.auth.getSession().then(({ data }) => {
-      setUser(data?.session?.user ?? null);
+      const currentUser = data?.session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser?.id) {
+        fetchCloudPreferences(currentUser.id);
+      }
       setLoading(false);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser?.id) {
+        fetchCloudPreferences(nextUser.id);
+      }
       setLoading(false);
     });
 

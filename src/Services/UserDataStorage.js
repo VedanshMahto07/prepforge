@@ -1,3 +1,5 @@
+import { supabase } from "./Supabase.js";
+
 const BOOKMARKS_KEY = "prepforge_bookmarks_v1";
 const SETTINGS_KEY = "prepforge_user_settings_v1";
 
@@ -8,7 +10,7 @@ const DEFAULT_SETTINGS = {
   weeklyGoal: 5,
 };
 
-// ─── Bookmarks ────────────────────────────────────────────────────────────────
+// ─── LocalStorage Helpers ─────────────────────────────────────────────────────
 
 export function getBookmarks() {
   try {
@@ -25,7 +27,7 @@ export function isQuestionBookmarked(questionText) {
   return getBookmarks().some((b) => b.question === questionText);
 }
 
-export function toggleBookmarkItem(item) {
+export function toggleBookmarkItem(item, userId) {
   const current = getBookmarks();
   const exists = current.some((b) => b.question === item.question);
   const updated = exists
@@ -46,10 +48,18 @@ export function toggleBookmarkItem(item) {
   } catch {
     // Ignore storage errors
   }
+
+  if (userId) {
+    syncPreferencesToCloud(userId, undefined, updated);
+  }
   return updated;
 }
 
-export function enrichBookmarkAnswers(questions = [], questionScores = []) {
+export function enrichBookmarkAnswers(
+  questions = [],
+  questionScores = [],
+  userId
+) {
   const current = getBookmarks();
   if (!current.length || !questions.length || !questionScores.length) return;
 
@@ -71,6 +81,9 @@ export function enrichBookmarkAnswers(questions = [], questionScores = []) {
     } catch {
       // Ignore storage errors
     }
+    if (userId) {
+      syncPreferencesToCloud(userId, undefined, updated);
+    }
   }
 }
 
@@ -86,12 +99,70 @@ export function getUserSettings() {
   }
 }
 
-export function saveUserSettings(partial) {
+export function saveUserSettings(partial, userId) {
   const next = { ...getUserSettings(), ...partial };
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage errors
   }
+  if (userId) {
+    syncPreferencesToCloud(userId, next, undefined);
+  }
   return next;
+}
+
+// ─── Cloud Sync (Supabase user_preferences) ───────────────────────────────────
+
+export async function syncPreferencesToCloud(userId, settingsArg, bookmarksArg) {
+  if (!supabase || !userId) return;
+  try {
+    const settings = settingsArg ?? getUserSettings();
+    const bookmarks = bookmarksArg ?? getBookmarks();
+    await supabase.from("user_preferences").upsert(
+      {
+        user_id: userId,
+        settings,
+        bookmarks,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+  } catch {
+    // Table may not exist yet; localStorage remains source of truth
+  }
+}
+
+export async function fetchCloudPreferences(userId) {
+  if (!supabase || !userId) {
+    return { settings: getUserSettings(), bookmarks: getBookmarks() };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("user_preferences")
+      .select("settings, bookmarks")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { settings: getUserSettings(), bookmarks: getBookmarks() };
+    }
+
+    const mergedSettings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+    const cloudBookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
+    const localBookmarks = getBookmarks();
+    const seen = new Set(cloudBookmarks.map((b) => b.question));
+    const mergedBookmarks = [
+      ...cloudBookmarks,
+      ...localBookmarks.filter((b) => !seen.has(b.question)),
+    ];
+
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(mergedSettings));
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(mergedBookmarks));
+
+    return { settings: mergedSettings, bookmarks: mergedBookmarks };
+  } catch {
+    return { settings: getUserSettings(), bookmarks: getBookmarks() };
+  }
 }

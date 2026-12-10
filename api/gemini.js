@@ -263,6 +263,50 @@ Instructions:
       return res.status(200).json({ data });
     }
 
+    if (action === "analyzeResumeMatch") {
+      const { role = "Software Engineer", resumeText = "", jobDescription = "" } = payload || {};
+      const data = await runWithKeyRotation(keys, async (genAI) => {
+        const model = genAI.getGenerativeModel({
+          model: "gemini-2.5-flash-lite",
+          generationConfig: { responseMimeType: "application/json" },
+        });
+
+        const prompt = `
+You are an expert Technical Recruiter and ATS Resume Specialist.
+Compare the candidate's resume against the target role and job description.
+
+Target Role: ${role}
+
+Candidate Resume:
+${resumeText.trim().slice(0, 3500)}
+
+Job Description:
+${jobDescription.trim().slice(0, 3000) || `Standard industry expectations for ${role}`}
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "matchScore": 78,
+  "verdict": "Strong Fit",
+  "matchedKeywords": ["React", "TypeScript", "REST APIs"],
+  "missingKeywords": ["GraphQL", "CI/CD", "Unit Testing"],
+  "improvements": [
+    "Quantify latency or conversion improvements in your recent project."
+  ],
+  "rewrittenBullets": [
+    {
+      "original": "Built a web app with React",
+      "improved": "Architected a React & TypeScript SPA serving 10k+ monthly users, reducing initial load time by 35%."
+    }
+  ]
+}
+`;
+        const result = await model.generateContent(prompt);
+        return extractJson(result.response.text(), "object");
+      });
+
+      return res.status(200).json({ data });
+    }
+
     if (action === "evaluateInterview") {
       const {
         role,

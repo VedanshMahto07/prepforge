@@ -136,6 +136,56 @@ export async function saveSessionWithSync(session, userId) {
   await saveSessionToCloud(session, userId);
 }
 
+export async function publishSessionForShare(session, userId) {
+  if (!supabase || !userId) {
+    throw new Error("Sign in to publish a shareable report link.");
+  }
+
+  const row = {
+    id: String(session.id),
+    user_id: userId,
+    role: session.role || "General",
+    difficulty: session.difficulty || "Medium",
+    interview_type: session.interviewType || "Technical",
+    questions: session.questions || [],
+    answers: session.answers || [],
+    is_fallback: Boolean(session.isFallback),
+    is_public: true,
+    overall_score:
+      typeof session.overallScore === "number"
+        ? Math.round(session.overallScore)
+        : null,
+    analysis: session.analysis || null,
+    created_at: session.createdAt || new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("interview_sessions")
+    .upsert(row, { onConflict: "id" });
+
+  if (error) {
+    throw new Error(error.message || "Failed to publish report.");
+  }
+  return `${window.location.origin}/share/${encodeURIComponent(row.id)}`;
+}
+
+export async function fetchSharedSession(id) {
+  if (!supabase || !id) return null;
+  try {
+    const { data, error } = await supabase
+      .from("interview_sessions")
+      .select("*")
+      .eq("id", id)
+      .eq("is_public", true)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return mapDbRowToSession(data);
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteSessionWithSync(id, userId) {
   const localUpdated = deleteInterviewSession(id);
   if (!supabase || !userId) return localUpdated;
