@@ -1,129 +1,420 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { roles } from "../Data/Roles.js";
 import { difficulties } from "../Data/Difficulties.js";
-import { questionCounts } from "../Data/QuestionCount.js"
+import { questionCounts } from "../Data/QuestionCount.js";
+import { getUserSettings } from "../Services/UserDataStorage.js";
+import { extractTextFromResumeFile } from "../Services/ResumeParser.js";
+
+const interviewTypes = [
+  { id: "Technical", label: "Technical", desc: "Core concepts & coding" },
+  { id: "Behavioral (STAR)", label: "Behavioral", desc: "Situational & teamwork" },
+  { id: "System Design", label: "System Design", desc: "Architecture & scale" },
+  { id: "Mixed", label: "Mixed", desc: "Balanced full-loop" },
+];
+
+const companyTracks = [
+  { id: "Standard", label: "Standard", desc: "Balanced industry questions" },
+  { id: "FAANG / Big Tech", label: "FAANG / Big Tech", desc: "Deep scale & edge cases" },
+  { id: "Early-Stage Startup", label: "Startup", desc: "Practical shipping & ownership" },
+  { id: "Campus Placement", label: "Campus / Fresher", desc: "Fundamentals & projects" },
+];
+
+const timerOptions = [
+  { label: "Untimed", seconds: 0 },
+  { label: "2 min / Q", seconds: 120 },
+  { label: "3 min / Q", seconds: 180 },
+];
+
+const quickFocusChips = [
+  "React Hooks",
+  "TypeScript",
+  "REST APIs",
+  "SQL & Indexing",
+  "Data Structures",
+  "Microservices",
+  "CI/CD",
+];
 
 export default function Setup() {
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [defaults] = useState(() => getUserSettings());
 
-    const [selectedRole, setSelectedRole] = useState("");
-    const [selectedDifficulty, setSelectedDifficulty] = useState("");
-    const [selectedCount, setSelectedCount] = useState(5);
+  const [selectedRole, setSelectedRole] = useState(
+    location.state?.preselectedRole || defaults.targetRole || ""
+  );
+  const [customRole, setCustomRole] = useState("");
+  const [roleSearch, setRoleSearch] = useState("");
+  const [selectedDifficulty, setSelectedDifficulty] = useState(
+    defaults.defaultDifficulty || "Medium"
+  );
+  const [selectedCount, setSelectedCount] = useState(5);
+  const [interviewType, setInterviewType] = useState("Technical");
+  const [companyTrack, setCompanyTrack] = useState("Standard");
+  const [timerSeconds, setTimerSeconds] = useState(defaults.defaultTimer || 0);
+  const [focusArea, setFocusArea] = useState("");
+  const [resumeText, setResumeText] = useState("");
+  const [resumeFileName, setResumeFileName] = useState("");
+  const [parsingResume, setParsingResume] = useState(false);
+  const [error, setError] = useState("");
 
-    const handleStartInterview = () => {
-        if (!selectedRole || !selectedDifficulty) {
-            alert("Please select role and difficulty");
-            return;
-        }
+  const filteredRoles = roles.filter((r) =>
+    r.toLowerCase().includes(roleSearch.toLowerCase())
+  );
 
-        navigate("/interview", {
-            state: {
-                role: selectedRole,
-                difficulty: selectedDifficulty,
-                count: selectedCount,
-            },
-        });
-    };
+  const activeRole = customRole.trim() || selectedRole;
 
-    return (
-        <div className="min-h-screen flex flex-col bg-[#0a0a0f] text-white">
-            <Navbar />
+  const toggleFocusChip = (chip) => {
+    const current = focusArea
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (current.includes(chip)) {
+      setFocusArea(current.filter((c) => c !== chip).join(", "));
+    } else {
+      setFocusArea([...current, chip].join(", "));
+    }
+  };
 
-            <main className="flex-1 px-6 py-16">
-                <div className="mx-auto max-w-5xl">
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setResumeFileName(file.name);
+    setError("");
+    setParsingResume(true);
 
-                    <div className="mb-12 text-center">
-                        <h1 className="mb-4 text-4xl font-semibold">
-                            Configure Interview
-                        </h1>
+    try {
+      const extracted = await extractTextFromResumeFile(file);
+      if (!extracted) {
+        setError("Could not extract text from this file. Please paste your resume text below.");
+      } else {
+        setResumeText(extracted);
+      }
+    } catch (err) {
+      console.error("Resume parse error:", err);
+      setError("Failed to read file. Please paste your resume text below.");
+    } finally {
+      setParsingResume(false);
+    }
+  };
 
-                        <p className="text-[#9090b0]">
-                            Select your role, difficulty level, and number of questions.
-                        </p>
-                    </div>
+  const handleStartInterview = () => {
+    if (!activeRole || !selectedDifficulty) {
+      setError("Please select or enter a role and choose a difficulty level.");
+      return;
+    }
+    setError("");
+    navigate("/interview", {
+      state: {
+        role: activeRole,
+        difficulty: selectedDifficulty,
+        count: selectedCount,
+        interviewType,
+        companyTrack,
+        timerSeconds,
+        focusArea: focusArea.trim(),
+        resumeText: resumeText.trim(),
+      },
+    });
+  };
 
-                    <section className="mb-10">
-                        <h2 className="mb-4 text-xl font-medium">
-                            Select Role
-                        </h2>
+  return (
+    <div className="min-h-screen flex flex-col bg-black text-white">
+      <Navbar />
 
-                        <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-4">
-                            {roles.map((role) => (
-                                <button
-                                    key={role}
-                                    onClick={() => setSelectedRole(role)}
-                                    className={`rounded-xl border p-3 text-sm transition
-                    ${selectedRole === role
-                                            ? "border-[#a78bfa] bg-[#1a1a24]"
-                                            : "border-[#2a2a3a] bg-[#111118] hover:border-[#a78bfa]"
-                                        }`}
-                                >
-                                    {role}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
+      <main className="flex-1 px-6 py-10">
+        <div className="mx-auto max-w-5xl">
+          <div className="mb-8 text-center">
+            <h1 className="mb-3 text-4xl font-semibold tracking-tight">
+              Configure Interview
+            </h1>
+            <p className="text-sm text-zinc-400 sm:text-base">
+              Customize your role, company track, interview style, timer, and resume context.
+            </p>
+          </div>
 
-                    <section className="mb-10">
-                        <h2 className="mb-4 text-xl font-medium">
-                            Select Difficulty
-                        </h2>
+          {error && (
+            <div className="mb-8 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {error}
+            </div>
+          )}
 
-                        <div className="flex flex-wrap gap-3">
-                            {difficulties.map((difficulty) => (
-                                <button
-                                    key={difficulty}
-                                    onClick={() => setSelectedDifficulty(difficulty)}
-                                    className={`rounded-xl border px-6 py-3 transition
-                    ${selectedDifficulty === difficulty
-                                            ? "border-[#a78bfa] bg-[#1a1a24]"
-                                            : "border-[#2a2a3a] bg-[#111118] hover:border-[#a78bfa]"
-                                        }`}
-                                >
-                                    {difficulty}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
+          {/* Role Selection */}
+          <section className="mb-8">
+            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <h2 className="text-base font-semibold text-white">1. Select Role</h2>
+              <input
+                type="text"
+                value={roleSearch}
+                onChange={(e) => setRoleSearch(e.target.value)}
+                placeholder="Search roles..."
+                className="w-full rounded-lg border border-white/[0.1] bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30 sm:w-64"
+              />
+            </div>
 
-                    <section className="mb-12">
-                        <h2 className="mb-4 text-xl font-medium">
-                            Number of Questions
-                        </h2>
+            <div className="grid gap-2.5 md:grid-cols-3 lg:grid-cols-4">
+              {filteredRoles.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => {
+                    setSelectedRole(role);
+                    setCustomRole("");
+                    setError("");
+                  }}
+                  className={`rounded-xl border p-3 text-left text-sm transition ${
+                    selectedRole === role && !customRole.trim()
+                      ? "border-white bg-zinc-900 font-medium text-white"
+                      : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                  }`}
+                >
+                  {role}
+                </button>
+              ))}
+            </div>
 
-                        <div className="flex gap-3">
-                            {questionCounts.map((count) => (
-                                <button
-                                    key={count}
-                                    onClick={() => setSelectedCount(count)}
-                                    className={`rounded-xl border px-6 py-3 transition
-                    ${selectedCount === count
-                                            ? "border-[#a78bfa] bg-[#1a1a24]"
-                                            : "border-[#2a2a3a] bg-[#111118] hover:border-[#a78bfa]"
-                                        }`}
-                                >
-                                    {count}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
+            <div className="mt-4">
+              <input
+                type="text"
+                value={customRole}
+                onChange={(e) => {
+                  setCustomRole(e.target.value);
+                  if (e.target.value.trim()) setError("");
+                }}
+                placeholder="Or enter a custom role (e.g., iOS Developer, Staff SRE)..."
+                className="w-full rounded-xl border border-white/[0.1] bg-zinc-950 px-4 py-3 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+              />
+            </div>
+          </section>
 
-                    <div className="text-center">
-                        <button
-                            onClick={handleStartInterview}
-                            className="rounded-xl bg-[#a78bfa] px-8 py-4 font-medium text-black transition hover:opacity-90"
-                        >
-                            Start Interview →
-                        </button>
-                    </div>
+          {/* Interview Style */}
+          <section className="mb-8">
+            <h2 className="mb-4 text-base font-semibold text-white">
+              2. Interview Style
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {interviewTypes.map((type) => (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => setInterviewType(type.id)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    interviewType === type.id
+                      ? "border-white bg-zinc-900"
+                      : "border-white/[0.08] bg-zinc-950 hover:border-white/25"
+                  }`}
+                >
+                  <p className="text-sm font-medium text-white">{type.label}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{type.desc}</p>
+                </button>
+              ))}
+            </div>
+          </section>
 
-                </div>
-            </main>
+          {/* Company Track */}
+          <section className="mb-8">
+            <h2 className="mb-4 text-base font-semibold text-white">
+              3. Company Track
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {companyTracks.map((track) => (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => setCompanyTrack(track.id)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    companyTrack === track.id
+                      ? "border-white bg-zinc-900"
+                      : "border-white/[0.08] bg-zinc-950 hover:border-white/25"
+                  }`}
+                >
+                  <p className="text-sm font-medium text-white">{track.label}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{track.desc}</p>
+                </button>
+              ))}
+            </div>
+          </section>
 
-            <Footer />
+          {/* Difficulty, Count, Timer */}
+          <div className="mb-8 grid gap-8 md:grid-cols-3">
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-white">
+                4. Difficulty
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {difficulties.map((difficulty) => (
+                  <button
+                    key={difficulty}
+                    type="button"
+                    onClick={() => setSelectedDifficulty(difficulty)}
+                    className={`rounded-lg border px-4 py-2 text-sm transition ${
+                      selectedDifficulty === difficulty
+                        ? "border-white bg-zinc-900 font-medium text-white"
+                        : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                    }`}
+                  >
+                    {difficulty}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-white">
+                5. Questions
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {questionCounts.map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => setSelectedCount(count)}
+                    className={`rounded-lg border px-4 py-2 text-sm transition ${
+                      selectedCount === count
+                        ? "border-white bg-zinc-900 font-medium text-white"
+                        : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                    }`}
+                  >
+                    {count}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-white">
+                6. Timer Mode
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {timerOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setTimerSeconds(opt.seconds)}
+                    className={`rounded-lg border px-4 py-2 text-sm transition ${
+                      timerSeconds === opt.seconds
+                        ? "border-white bg-zinc-900 font-medium text-white"
+                        : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Focus Topics & Resume Context */}
+          <div className="mb-8 grid gap-6 md:grid-cols-2">
+            <section>
+              <h2 className="mb-1.5 text-base font-semibold text-white">
+                7. Focus Topics / JD{" "}
+                <span className="text-sm font-normal text-zinc-500">
+                  (Optional)
+                </span>
+              </h2>
+              <p className="mb-3 text-xs text-zinc-400">
+                Select tags or paste a job description snippet.
+              </p>
+
+              <div className="mb-3 flex flex-wrap gap-2">
+                {quickFocusChips.map((chip) => {
+                  const active = focusArea
+                    .split(",")
+                    .map((s) => s.trim())
+                    .includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => toggleFocusChip(chip)}
+                      className={`rounded-full border px-3 py-1 text-xs transition ${
+                        active
+                          ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-300"
+                          : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                value={focusArea}
+                onChange={(e) => setFocusArea(e.target.value)}
+                placeholder="e.g. React performance optimization, GraphQL, system scalability..."
+                rows={3}
+                className="w-full rounded-xl border border-white/[0.1] bg-zinc-950 p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+              />
+            </section>
+
+            <section>
+              <div className="mb-1.5 flex items-center justify-between">
+                <h2 className="text-base font-semibold text-white">
+                  8. Resume Context{" "}
+                  <span className="text-sm font-normal text-zinc-500">
+                    (Optional)
+                  </span>
+                </h2>
+                <label className="cursor-pointer rounded-lg border border-white/[0.12] bg-zinc-950 px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white">
+                  {parsingResume
+                    ? "Reading PDF..."
+                    : resumeFileName
+                    ? "Change File"
+                    : "Upload PDF / TXT"}
+                  <input
+                    type="file"
+                    accept=".pdf,.txt,.md"
+                    onChange={handleResumeUpload}
+                    disabled={parsingResume}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <p className="mb-3 text-xs text-zinc-400">
+                {resumeFileName
+                  ? `Loaded: ${resumeFileName}`
+                  : "Paste your resume highlights so AI probes your actual projects."}
+              </p>
+
+              <textarea
+                value={resumeText}
+                onChange={(e) => setResumeText(e.target.value)}
+                placeholder="Paste your skills, projects, or experience summary..."
+                rows={5}
+                className="w-full rounded-xl border border-white/[0.1] bg-zinc-950 p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+              />
+            </section>
+          </div>
+
+          {/* Summary & Start */}
+          <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 sm:flex-row">
+            <div className="text-sm text-zinc-400">
+              <span className="font-medium text-white">
+                {activeRole || "No role selected"}
+              </span>{" "}
+              • {companyTrack} • {interviewType} • {selectedDifficulty} •{" "}
+              {selectedCount} Questions
+              {timerSeconds > 0 ? ` • ${timerSeconds / 60}m timer` : " • Untimed"}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleStartInterview}
+              className="w-full rounded-lg bg-white px-7 py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 sm:w-auto"
+            >
+              Start Interview →
+            </button>
+          </div>
         </div>
-    );
+      </main>
+
+      <Footer />
+    </div>
+  );
 }

@@ -1,8 +1,42 @@
 @import "tailwindcss";
 
-body{
-  background-color: rgb(4, 4, 20);
-  color: white;
-  margin: 0;
-  padding: 0;
+@layer base {
+  html {
+    color-scheme: dark;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+      sans-serif;
+  }
+
+  body {
+    background-color: #000000;
+    color: #f4f4f5;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  ::selection {
+    background-color: rgba(129, 140, 248, 0.3);
+    color: #ffffff;
+  }
+}
+
+@media print {
+  nav,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+  }
 }
