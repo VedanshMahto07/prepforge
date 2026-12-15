@@ -234,184 +234,59 @@ export default function Setup() {
             </div>
           </section>
 
-          {/* Collapsible Advanced Customization */}
-          <div className="mb-8">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((prev) => !prev)}
-              className="flex w-full items-center justify-between rounded-2xl border border-white/[0.08] bg-zinc-950 px-5 py-3.5 text-left text-sm font-medium text-zinc-200 transition hover:border-white/25 hover:text-white"
-            >
-              <span>
-                Customize Style, Company Track, Timer &amp; Resume{" "}
-                <span className="text-xs font-normal text-zinc-500">
-                  (Optional)
-                </span>
-              </span>
-              <span className="font-mono text-xs text-zinc-400">
-                {showAdvanced ? "Hide −" : "Expand +"}
-              </span>
-            </button>
+          {/* Interview Style */}
+          <section className="mb-8">
+            <h2 className="mb-3 text-base font-semibold text-white">
+              2. Interview Style
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {interviewTypes.map((type) => (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => setInterviewType(type.id)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    interviewType === type.id
+                      ? "border-white bg-zinc-900"
+                      : "border-white/[0.08] bg-zinc-950 hover:border-white/25"
+                  }`}
+                >
+                  <p className="text-sm font-medium text-white">{type.label}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{type.desc}</p>
+                </button>
+              ))}
+            </div>
+          </section>
 
-            {showAdvanced && (
-              <div className="mt-4 space-y-8 rounded-2xl border border-white/[0.08] bg-zinc-950/60 p-6">
-                {/* Interview Style */}
-                <section>
-                  <h2 className="mb-3 text-sm font-semibold text-white">
-                    Interview Style
-                  </h2>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {interviewTypes.map((type) => (
-                      <button
-                        key={type.id}
-                        type="button"
-                        onClick={() => setInterviewType(type.id)}
-                        className={`rounded-xl border p-4 text-left transition ${
-                          interviewType === type.id
-                            ? "border-white bg-zinc-900"
-                            : "border-white/[0.08] bg-black hover:border-white/25"
-                        }`}
-                      >
-                        <p className="text-sm font-medium text-white">{type.label}</p>
-                        <p className="mt-1 text-xs text-zinc-400">{type.desc}</p>
-                      </button>
-                    ))}
-                  </div>
-                </section>
+          {/* Company Track */}
+          <section className="mb-8">
+            <h2 className="mb-3 text-base font-semibold text-white">
+              3. Company Track
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {companyTracks.map((track) => (
+                <button
+                  key={track.id}
+                  type="button"
+                  onClick={() => setCompanyTrack(track.id)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    companyTrack === track.id
+                      ? "border-white bg-zinc-900"
+                      : "border-white/[0.08] bg-zinc-950 hover:border-white/25"
+                  }`}
+                >
+                  <p className="text-sm font-medium text-white">{track.label}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{track.desc}</p>
+                </button>
+              ))}
+            </div>
+          </section>
 
-                {/* Company Track */}
-                <section>
-                  <h2 className="mb-3 text-sm font-semibold text-white">
-                    Company Track
-                  </h2>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {companyTracks.map((track) => (
-                      <button
-                        key={track.id}
-                        type="button"
-                        onClick={() => setCompanyTrack(track.id)}
-                        className={`rounded-xl border p-4 text-left transition ${
-                          companyTrack === track.id
-                            ? "border-white bg-zinc-900"
-                            : "border-white/[0.08] bg-black hover:border-white/25"
-                        }`}
-                      >
-                        <p className="text-sm font-medium text-white">{track.label}</p>
-                        <p className="mt-1 text-xs text-zinc-400">{track.desc}</p>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                {/* Timer Mode */}
-                <section>
-                  <h2 className="mb-3 text-sm font-semibold text-white">
-                    Timer Mode
-                  </h2>
-                  <div className="flex flex-wrap gap-2">
-                    {timerOptions.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => setTimerSeconds(opt.seconds)}
-                        className={`rounded-lg border px-4 py-2 text-sm transition ${
-                          timerSeconds === opt.seconds
-                            ? "border-white bg-zinc-900 font-medium text-white"
-                            : "border-white/[0.08] bg-black text-zinc-400 hover:border-white/25 hover:text-white"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                {/* Focus Topics & Resume Context */}
-                <div className="grid gap-6 md:grid-cols-2">
-                  <section>
-                    <h2 className="mb-1.5 text-sm font-semibold text-white">
-                      Focus Topics / JD
-                    </h2>
-                    <p className="mb-3 text-xs text-zinc-400">
-                      Select tags or paste a job description snippet.
-                    </p>
-
-                    <div className="mb-3 flex flex-wrap gap-2">
-                      {quickFocusChips.map((chip) => {
-                        const active = focusArea
-                          .split(",")
-                          .map((s) => s.trim())
-                          .includes(chip);
-                        return (
-                          <button
-                            key={chip}
-                            type="button"
-                            onClick={() => toggleFocusChip(chip)}
-                            className={`rounded-full border px-3 py-1 text-xs transition ${
-                              active
-                                ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-300"
-                                : "border-white/[0.08] bg-black text-zinc-400 hover:border-white/25 hover:text-white"
-                            }`}
-                          >
-                            {active ? "✓ " : "+ "}
-                            {chip}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <textarea
-                      value={focusArea}
-                      onChange={(e) => setFocusArea(e.target.value)}
-                      placeholder="e.g. React performance optimization, GraphQL, system scalability..."
-                      rows={3}
-                      className="w-full rounded-xl border border-white/[0.1] bg-black p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
-                    />
-                  </section>
-
-                  <section>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-white">
-                        Resume Context
-                      </h2>
-                      <label className="cursor-pointer rounded-lg border border-white/[0.12] bg-black px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white">
-                        {parsingResume
-                          ? "Reading PDF..."
-                          : resumeFileName
-                          ? "Change File"
-                          : "Upload PDF / TXT"}
-                        <input
-                          type="file"
-                          accept=".pdf,.txt,.md"
-                          onChange={handleResumeUpload}
-                          disabled={parsingResume}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                    <p className="mb-3 text-xs text-zinc-400">
-                      {resumeFileName
-                        ? `Loaded: ${resumeFileName}`
-                        : "Upload or paste your resume so AI probes your actual projects."}
-                    </p>
-
-                    <textarea
-                      value={resumeText}
-                      onChange={(e) => setResumeText(e.target.value)}
-                      placeholder="Paste your skills, projects, or experience summary..."
-                      rows={5}
-                      className="w-full rounded-xl border border-white/[0.1] bg-black p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
-                    />
-                  </section>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Core Difficulty & Question Count */}
-          <div className="mb-8 grid gap-8 md:grid-cols-2">
+          {/* Difficulty, Question Count, and Timer Mode */}
+          <div className="mb-8 grid gap-8 md:grid-cols-3">
             <section>
               <h2 className="mb-3 text-sm font-semibold text-white">
-                2. Difficulty
+                4. Difficulty
               </h2>
               <div className="flex flex-wrap gap-2">
                 {difficulties.map((difficulty) => (
@@ -433,7 +308,7 @@ export default function Setup() {
 
             <section>
               <h2 className="mb-3 text-sm font-semibold text-white">
-                3. Questions
+                5. Questions
               </h2>
               <div className="flex flex-wrap gap-2">
                 {questionCounts.map((count) => (
@@ -452,6 +327,127 @@ export default function Setup() {
                 ))}
               </div>
             </section>
+
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-white">
+                6. Timer Mode
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {timerOptions.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setTimerSeconds(opt.seconds)}
+                    className={`rounded-lg border px-4 py-2 text-sm transition ${
+                      timerSeconds === opt.seconds
+                        ? "border-white bg-zinc-900 font-medium text-white"
+                        : "border-white/[0.08] bg-zinc-950 text-zinc-400 hover:border-white/25 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Collapsible Job Description & Resume Context */}
+          <div className="mb-8">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((prev) => !prev)}
+              className="flex w-full items-center justify-between rounded-2xl border border-white/[0.08] bg-zinc-950 px-5 py-3.5 text-left text-sm font-medium text-zinc-200 transition hover:border-white/25 hover:text-white"
+            >
+              <span>
+                Tailor with Job Description or Resume{" "}
+                <span className="text-xs font-normal text-zinc-500">
+                  (Optional)
+                </span>
+              </span>
+              <span className="font-mono text-xs text-zinc-400">
+                {showAdvanced ? "Hide −" : "Expand +"}
+              </span>
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-4 grid gap-6 rounded-2xl border border-white/[0.08] bg-zinc-950/60 p-6 md:grid-cols-2">
+                <section>
+                  <h2 className="mb-1.5 text-sm font-semibold text-white">
+                    Focus Topics / JD
+                  </h2>
+                  <p className="mb-3 text-xs text-zinc-400">
+                    Select tags or paste a job description snippet.
+                  </p>
+
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {quickFocusChips.map((chip) => {
+                      const active = focusArea
+                        .split(",")
+                        .map((s) => s.trim())
+                        .includes(chip);
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => toggleFocusChip(chip)}
+                          className={`rounded-full border px-3 py-1 text-xs transition ${
+                            active
+                              ? "border-emerald-400/50 bg-emerald-400/10 text-emerald-300"
+                              : "border-white/[0.08] bg-black text-zinc-400 hover:border-white/25 hover:text-white"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {chip}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <textarea
+                    value={focusArea}
+                    onChange={(e) => setFocusArea(e.target.value)}
+                    placeholder="e.g. React performance optimization, GraphQL, system scalability..."
+                    rows={3}
+                    className="w-full rounded-xl border border-white/[0.1] bg-black p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                  />
+                </section>
+
+                <section>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-white">
+                      Resume Context
+                    </h2>
+                    <label className="cursor-pointer rounded-lg border border-white/[0.12] bg-black px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white">
+                      {parsingResume
+                        ? "Reading PDF..."
+                        : resumeFileName
+                        ? "Change File"
+                        : "Upload PDF / TXT"}
+                      <input
+                        type="file"
+                        accept=".pdf,.txt,.md"
+                        onChange={handleResumeUpload}
+                        disabled={parsingResume}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                  <p className="mb-3 text-xs text-zinc-400">
+                    {resumeFileName
+                      ? `Loaded: ${resumeFileName}`
+                      : "Upload or paste your resume so AI probes your actual projects."}
+                  </p>
+
+                  <textarea
+                    value={resumeText}
+                    onChange={(e) => setResumeText(e.target.value)}
+                    placeholder="Paste your skills, projects, or experience summary..."
+                    rows={5}
+                    className="w-full rounded-xl border border-white/[0.1] bg-black p-3.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                  />
+                </section>
+              </div>
+            )}
           </div>
 
           {/* Summary & Start */}
