@@ -23,6 +23,7 @@ create index if not exists idx_interview_sessions_user_created
 
 grant select, insert, update, delete on table public.interview_sessions to authenticated;
 grant select on table public.interview_sessions to anon;
+grant all on table public.interview_sessions to service_role;
 
 alter table public.interview_sessions enable row level security;
 
@@ -70,6 +71,7 @@ alter table public.user_preferences
 
 -- Note: authenticated users can read/write settings & bookmarks, but only service_role reads/writes encrypted_gemini_key via /api/keys
 grant select, insert, update, delete on table public.user_preferences to authenticated;
+grant all on table public.user_preferences to service_role;
 
 alter table public.user_preferences enable row level security;
 
@@ -90,6 +92,7 @@ create table if not exists public.ai_response_cache (
 );
 
 alter table public.ai_response_cache enable row level security;
+grant all on table public.ai_response_cache to service_role;
 
 -- ─── IP & Demo Usage Rate Limiting (Server-Side Only) ──────────────────────────
 
@@ -101,3 +104,4 @@ create table if not exists public.api_rate_limits (
 );
 
 alter table public.api_rate_limits enable row level security;
+grant all on table public.api_rate_limits to service_role;
