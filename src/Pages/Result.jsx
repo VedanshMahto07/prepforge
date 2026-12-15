@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
+import ByokModal from "../Components/ByokModal.jsx";
 import { evaluateInterview, generateStudyPlan } from "../Services/Gemini.js";
 import {
   publishSessionForShare,
@@ -47,6 +48,8 @@ export default function Results() {
   const [bookmarks, setBookmarks] = useState(() => getBookmarks());
   const [studyPlan, setStudyPlan] = useState(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
+  const [byokOpen, setByokOpen] = useState(false);
+  const [byokReason, setByokReason] = useState("");
 
   const answeredCount = answers.filter((a) => a && a.trim().length > 0).length;
   const completionRate = questions.length
@@ -110,7 +113,18 @@ export default function Results() {
         );
       } catch (error) {
         console.error(error);
-        setEvalError("Unable to generate AI score right now. You can retry below.");
+        if (
+          error?.code === "DEMO_LIMIT_REACHED" ||
+          error?.code === "USER_KEY_INVALID"
+        ) {
+          setByokReason(error.message);
+          setByokOpen(true);
+        }
+        setEvalError(
+          error?.code === "DEMO_LIMIT_REACHED" || error?.code === "USER_KEY_INVALID"
+            ? error.message
+            : "Unable to generate AI score right now. You can retry below."
+        );
         saveSessionWithSync(
           {
             id: sessionId,
@@ -759,6 +773,13 @@ export default function Results() {
       </main>
 
       <Footer />
+
+      <ByokModal
+        open={byokOpen}
+        onClose={() => setByokOpen(false)}
+        reason={byokReason}
+        onSaved={() => handleRetryEvaluation()}
+      />
     </div>
   );
 }

@@ -12,9 +12,16 @@ import {
   saveUserSettings,
 } from "../Services/UserDataStorage.js";
 import { clearHistoryWithSync } from "../Services/HistoryStorage.js";
+import {
+  deleteByokKey,
+  fetchByokStatus,
+  saveByokKey,
+} from "../Services/Gemini.js";
+import { useEffect } from "react";
 
 const sections = [
   { id: "profile", label: "Profile & Account" },
+  { id: "api-key", label: "Gemini API Key" },
   { id: "defaults", label: "Interview Defaults" },
   { id: "goals", label: "Weekly Goal" },
   { id: "data", label: "Data & Cache" },
@@ -48,6 +55,57 @@ export default function Settings() {
   const [savedMsg, setSavedMsg] = useState("");
   const [dataNotice, setDataNotice] = useState("");
   const [bookmarkCount, setBookmarkCount] = useState(() => getBookmarks().length);
+
+  // BYOK state
+  const [byokStatus, setByokStatus] = useState({
+    hasKey: false,
+    last4: null,
+    isActive: false,
+  });
+  const [newApiKey, setNewApiKey] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyMsg, setKeyMsg] = useState("");
+  const [keyErr, setKeyErr] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) return;
+    fetchByokStatus().then((st) => {
+      if (active) setByokStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const handleSaveByok = async () => {
+    setKeyErr("");
+    setKeyMsg("");
+    setKeyBusy(true);
+    try {
+      const res = await saveByokKey(newApiKey);
+      setByokStatus(res);
+      setNewApiKey("");
+      setKeyMsg("Key verified, encrypted, and saved.");
+    } catch (err) {
+      setKeyErr(err.message || "Failed to validate API key.");
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const handleDeleteByok = async () => {
+    setKeyBusy(true);
+    setKeyErr("");
+    setKeyMsg("");
+    try {
+      await deleteByokKey();
+      setByokStatus({ hasKey: false, last4: null, isActive: false });
+      setKeyMsg("API key removed.");
+    } finally {
+      setKeyBusy(false);
+    }
+  };
 
   const displayName =
     fullName.trim() ||
@@ -278,6 +336,105 @@ export default function Settings() {
                               className="rounded-lg bg-white px-5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
                             >
                               {saving ? "Saving..." : "Save Changes"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {activeTab === "api-key" && (
+                  <section className="rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+                    <h2 className="text-base font-semibold text-white">
+                      Gemini API Key (BYOK)
+                    </h2>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Connect your own free Google Gemini API key for unlimited AI interviews, ATS resume scans, and Mentor chats. Your key is verified before saving and encrypted with AES-256-GCM on the server.
+                    </p>
+
+                    {!user ? (
+                      <div className="mt-6 rounded-xl border border-white/[0.08] bg-black p-5">
+                        <p className="text-sm text-zinc-300">
+                          Sign in to securely store and encrypt your Gemini API key under your account.
+                        </p>
+                        <Link
+                          to="/auth"
+                          className="mt-4 inline-block rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+                        >
+                          Sign In →
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="mt-6 space-y-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-black p-4">
+                          <div>
+                            <p className="text-xs uppercase tracking-wider text-zinc-500">
+                              Key Status
+                            </p>
+                            <p className="mt-1 font-mono text-sm text-white">
+                              {byokStatus.hasKey
+                                ? `•••• •••• •••• ${byokStatus.last4}`
+                                : "No personal key connected (using demo quota)"}
+                            </p>
+                          </div>
+                          {byokStatus.hasKey && (
+                            <div className="flex items-center gap-2.5">
+                              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
+                                Active
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleDeleteByok}
+                                disabled={keyBusy}
+                                className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-xs text-zinc-400 transition hover:border-red-500/40 hover:text-red-300"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {keyErr && (
+                          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                            {keyErr}
+                          </div>
+                        )}
+                        {keyMsg && (
+                          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
+                            {keyMsg}
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="mb-2 flex items-center justify-between">
+                            <label className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+                              {byokStatus.hasKey ? "Replace API Key" : "Add Gemini API Key"}
+                            </label>
+                            <a
+                              href="https://aistudio.google.com/apikey"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-indigo-400 hover:underline"
+                            >
+                              Get free key from Google AI Studio ↗
+                            </a>
+                          </div>
+                          <div className="flex flex-col gap-3 sm:flex-row">
+                            <input
+                              type="password"
+                              value={newApiKey}
+                              onChange={(e) => setNewApiKey(e.target.value)}
+                              placeholder="AIzaSy..."
+                              className="flex-1 rounded-xl border border-white/[0.1] bg-black px-4 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleSaveByok}
+                              disabled={keyBusy || !newApiKey.trim()}
+                              className="shrink-0 rounded-xl bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-40"
+                            >
+                              {keyBusy ? "Verifying..." : "Verify & Save Key"}
                             </button>
                           </div>
                         </div>

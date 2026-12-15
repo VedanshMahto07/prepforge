@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { supabase } from "./Supabase.js";
 
 const CACHE_KEY = "prepforge_ai_cache_v2";
 const QUESTION_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
@@ -161,19 +162,103 @@ function extractJson(text, type = "object") {
   }
 }
 
+async function getAuthToken() {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
 async function callGeminiProxy(action, payload) {
+  const token = await getAuthToken();
+  const headers = { "Content-Type": "application/json" };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const response = await fetch("/api/gemini", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ action, payload }),
   });
 
   if (!response.ok) {
-    throw new Error(`Proxy error: ${response.status}`);
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      body = {};
+    }
+    const err = new Error(body.error || `Proxy error: ${response.status}`);
+    err.status = response.status;
+    err.code = body.code || (response.status === 429 ? "RATE_LIMIT_EXCEEDED" : "PROXY_ERROR");
+    throw err;
   }
 
   const json = await response.json();
   return json.data;
+}
+
+function shouldFallbackToLocalClient(err) {
+  // Never bypass server-enforced demo/rate/key limits
+  if (
+    err?.code === "DEMO_LIMIT_REACHED" ||
+    err?.code === "RATE_LIMIT_EXCEEDED" ||
+    err?.code === "USER_KEY_INVALID" ||
+    err?.status === 429 ||
+    err?.status === 401
+  ) {
+    return false;
+  }
+  return true;
+}
+
+// ====================
+// BYOK Key Management API
+// ====================
+
+export async function fetchByokStatus() {
+  const token = await getAuthToken();
+  if (!token) return { hasKey: false, last4: null, isActive: false };
+
+  const res = await fetch("/api/keys", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return { hasKey: false, last4: null, isActive: false };
+  return await res.json();
+}
+
+export async function saveByokKey(apiKey) {
+  const token = await getAuthToken();
+  if (!token) throw new Error("Please sign in first.");
+
+  const res = await fetch("/api/keys", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ apiKey }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to validate API key.");
+  }
+  return data;
+}
+
+export async function deleteByokKey() {
+  const token = await getAuthToken();
+  if (!token) return;
+
+  await fetch("/api/keys", {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 // ====================
@@ -210,7 +295,8 @@ export async function generateQuestions(
   let questions;
   try {
     questions = await callGeminiProxy("generateQuestions", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     questions = await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -266,7 +352,8 @@ export async function generateFollowUp(role, difficulty, question, answer) {
   const payload = { role, difficulty, question, answer };
   try {
     return await callGeminiProxy("generateFollowUp", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     return await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -304,7 +391,8 @@ export async function generateStudyPlan(
   let plan;
   try {
     plan = await callGeminiProxy("generateStudyPlan", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     plan = await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -349,7 +437,8 @@ export async function getQuestionHint(role, difficulty, question) {
   let hint;
   try {
     hint = await callGeminiProxy("getHint", { role, difficulty, question });
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     hint = await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -392,7 +481,8 @@ export async function analyzeResumeMatch(
   let analysis;
   try {
     analysis = await callGeminiProxy("analyzeResumeMatch", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     analysis = await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -452,7 +542,8 @@ export async function askMentor(
   const payload = { message, role, resumeText, history };
   try {
     return await callGeminiProxy("askMentor", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     return await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",
@@ -638,12 +729,38 @@ export async function evaluateInterview(
     return cached;
   }
 
+  // Zero-cost pre-call guard: if all answers are empty/gibberish, score 0 immediately without using API quota
+  const allInvalid = questions.every((_, i) =>
+    isInvalidOrGibberishAnswer(answers[i])
+  );
+  if (allInvalid) {
+    const zeroResult = enforceStrictEvaluation(
+      {
+        overallScore: 0,
+        technicalKnowledge: 0,
+        communication: 0,
+        problemSolving: 0,
+        questionScores: questions.map((_, idx) => ({
+          questionNumber: idx + 1,
+          score: 0,
+          suggestedAnswer:
+            "Provide a structured, concept-driven explanation with concrete examples from real projects.",
+        })),
+      },
+      questions,
+      answers
+    );
+    setCachedValue(cacheKey, zeroResult);
+    return zeroResult;
+  }
+
   const payload = { role, difficulty, questions, answers, interviewType };
 
   let evaluation;
   try {
     evaluation = await callGeminiProxy("evaluateInterview", payload);
-  } catch {
+  } catch (err) {
+    if (!shouldFallbackToLocalClient(err)) throw err;
     evaluation = await runWithKeyRotation(async (genAI) => {
       const model = genAI.getGenerativeModel({
         model: "gemini-2.5-flash-lite",

@@ -15,22 +15,17 @@ create table if not exists public.interview_sessions (
   created_at timestamptz not null default now()
 );
 
--- If table already existed, safely add is_public column
 alter table public.interview_sessions
   add column if not exists is_public boolean not null default false;
 
--- Index for fast user history queries
 create index if not exists idx_interview_sessions_user_created
   on public.interview_sessions (user_id, created_at desc);
 
--- Grant table privileges
 grant select, insert, update, delete on table public.interview_sessions to authenticated;
 grant select on table public.interview_sessions to anon;
 
--- Enable Row Level Security (RLS)
 alter table public.interview_sessions enable row level security;
 
--- Policies for interview_sessions
 drop policy if exists "Users can view own interview sessions" on public.interview_sessions;
 create policy "Users can view own interview sessions"
   on public.interview_sessions
@@ -56,15 +51,24 @@ create policy "Users can delete own interview sessions"
   for delete
   using (auth.uid() = user_id);
 
--- ─── Cloud-Synced User Preferences & Bookmarks ────────────────────────────────
+-- ─── Cloud-Synced User Preferences, Bookmarks & Encrypted BYOK ────────────────
 
 create table if not exists public.user_preferences (
   user_id uuid primary key references auth.users(id) on delete cascade,
   settings jsonb not null default '{}'::jsonb,
   bookmarks jsonb not null default '[]'::jsonb,
+  encrypted_gemini_key text,
+  gemini_key_last4 text,
+  gemini_key_active boolean not null default false,
   updated_at timestamptz not null default now()
 );
 
+alter table public.user_preferences
+  add column if not exists encrypted_gemini_key text,
+  add column if not exists gemini_key_last4 text,
+  add column if not exists gemini_key_active boolean not null default false;
+
+-- Note: authenticated users can read/write settings & bookmarks, but only service_role reads/writes encrypted_gemini_key via /api/keys
 grant select, insert, update, delete on table public.user_preferences to authenticated;
 
 alter table public.user_preferences enable row level security;
@@ -75,3 +79,25 @@ create policy "Users can manage own preferences"
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- ─── Shared Cross-User AI Response Cache (Server-Side Only) ───────────────────
+
+create table if not exists public.ai_response_cache (
+  cache_key text primary key,
+  action text not null,
+  payload jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.ai_response_cache enable row level security;
+
+-- ─── IP & Demo Usage Rate Limiting (Server-Side Only) ──────────────────────────
+
+create table if not exists public.api_rate_limits (
+  rate_key text primary key,
+  request_count integer not null default 0,
+  window_start timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.api_rate_limits enable row level security;

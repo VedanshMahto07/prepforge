@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
+import ByokModal from "../Components/ByokModal.jsx";
 import { roles } from "../Data/Roles.js";
 import { analyzeResumeMatch, askMentor } from "../Services/Gemini.js";
 import { extractTextFromResumeFile } from "../Services/ResumeParser.js";
@@ -60,6 +61,8 @@ export default function Mentor() {
   const [atsResult, setAtsResult] = useState(null);
   const [analyzingAts, setAnalyzingAts] = useState(false);
   const [atsError, setAtsError] = useState("");
+  const [byokOpen, setByokOpen] = useState(false);
+  const [byokReason, setByokReason] = useState("");
 
   const chatContainerRef = useRef(null);
   const nextIdRef = useRef(1);
@@ -127,13 +130,23 @@ export default function Mentor() {
         ...prev,
         { id: `a-${nextId()}`, sender: "ai", text: reply },
       ]);
-    } catch {
+    } catch (err) {
+      if (
+        err?.code === "DEMO_LIMIT_REACHED" ||
+        err?.code === "USER_KEY_INVALID"
+      ) {
+        setByokReason(err.message);
+        setByokOpen(true);
+      }
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${nextId()}`,
           sender: "ai",
-          text: "Unable to reach the AI mentor right now. Please try again in a moment.",
+          text:
+            err?.code === "DEMO_LIMIT_REACHED" || err?.code === "USER_KEY_INVALID"
+              ? err.message
+              : "Unable to reach the AI mentor right now. Please try again in a moment.",
         },
       ]);
     } finally {
@@ -151,8 +164,15 @@ export default function Mentor() {
     try {
       const res = await analyzeResumeMatch(targetRole, resumeText, jobDescription);
       setAtsResult(res);
-    } catch {
-      setAtsError("Unable to run ATS analysis right now. Please try again.");
+    } catch (err) {
+      if (
+        err?.code === "DEMO_LIMIT_REACHED" ||
+        err?.code === "USER_KEY_INVALID"
+      ) {
+        setByokReason(err.message);
+        setByokOpen(true);
+      }
+      setAtsError(err.message || "Unable to run ATS analysis right now. Please try again.");
     } finally {
       setAnalyzingAts(false);
     }
@@ -573,6 +593,12 @@ export default function Mentor() {
       </main>
 
       <Footer />
+
+      <ByokModal
+        open={byokOpen}
+        onClose={() => setByokOpen(false)}
+        reason={byokReason}
+      />
     </div>
   );
 }
