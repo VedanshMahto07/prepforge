@@ -839,13 +839,40 @@ export function getQuestions(role, difficulty, count = 5) {
     };
 
     const resolvedRole = roleMap[key] || key;
-    const pool = fallbackQuestions[resolvedRole]?.[diff] || fallbackQuestions.frontend.medium;
-    const shuffled = [...pool].sort(
-        () => Math.random() - 0.5
-    );
+    const roleBank = fallbackQuestions[resolvedRole] || fallbackQuestions.frontend;
+    const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
 
-    return shuffled.slice(
-        0,
-        Math.min(count, shuffled.length)
-    );
+    const primaryPool = shuffle(roleBank[diff] || roleBank.medium || []);
+    const selected = [...primaryPool];
+    const seen = new Set(selected);
+
+    if (selected.length < count) {
+        const otherDiffs = ["medium", "hard", "easy"].filter((d) => d !== diff);
+        for (const d of otherDiffs) {
+            for (const q of shuffle(roleBank[d] || [])) {
+                if (!seen.has(q)) {
+                    seen.add(q);
+                    selected.push(q);
+                    if (selected.length >= count) break;
+                }
+            }
+            if (selected.length >= count) break;
+        }
+    }
+
+    if (selected.length < count) {
+        const generalPool = shuffle([
+            ...(fallbackQuestions.fullstack?.medium || []),
+            ...(fallbackQuestions.frontend?.medium || []),
+        ]);
+        for (const q of generalPool) {
+            if (!seen.has(q)) {
+                seen.add(q);
+                selected.push(q);
+                if (selected.length >= count) break;
+            }
+        }
+    }
+
+    return selected.slice(0, count);
 }
