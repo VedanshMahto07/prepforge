@@ -311,7 +311,13 @@ export default async function handler(req, res) {
   // 4. Enforce free demo quota if user does NOT have an active BYOK key
   let keysToUse = userGeminiKey ? [userGeminiKey] : null;
   if (!keysToUse) {
-    const demoRateKey = user ? `demo:u:${user.id}` : `demo:ip:${ip}`;
+    const rawCid = String(req.headers["x-prepforge-client-id"] || "").trim();
+    const validCid = /^[a-zA-Z0-9_-]{8,64}$/.test(rawCid) ? rawCid : null;
+    const demoRateKey = user
+      ? `demo:u:${user.id}`
+      : validCid
+      ? `demo:cid:${validCid}`
+      : `demo:ip:${ip}`;
     const demoCheck = await checkAndIncrementRateLimit(
       admin,
       demoRateKey,

@@ -172,11 +172,32 @@ async function getAuthToken() {
   }
 }
 
+function getClientId() {
+  if (typeof window === "undefined") return null;
+  try {
+    let id = localStorage.getItem("prepforge_client_id");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem("prepforge_client_id", id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 async function callGeminiProxy(action, payload) {
   const token = await getAuthToken();
   const headers = { "Content-Type": "application/json" };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  }
+  const clientId = getClientId();
+  if (clientId) {
+    headers["X-PrepForge-Client-Id"] = clientId;
   }
 
   const response = await fetch("/api/gemini", {

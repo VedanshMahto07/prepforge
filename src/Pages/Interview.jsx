@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
+import ByokModal from "../Components/ByokModal.jsx";
 import {
   generateFollowUp,
   generateQuestions,
@@ -47,6 +48,14 @@ export default function Interview() {
   );
   const [loading, setLoading] = useState(!hasCustomQuestions);
   const [apiError, setApiError] = useState(false);
+  const [demoLimitReached, setDemoLimitReached] = useState(false);
+  const [byokOpen, setByokOpen] = useState(false);
+  const [byokReason, setByokReason] = useState("");
+
+  const isDemoOrByokError = (err) =>
+    err?.code === "DEMO_LIMIT_REACHED" ||
+    err?.code === "USER_KEY_INVALID" ||
+    err?.status === 429;
 
   const [timeLeft, setTimeLeft] = useState(timerSeconds);
 
@@ -99,6 +108,11 @@ export default function Interview() {
       } catch (error) {
         console.error(error);
         setApiError(true);
+        if (isDemoOrByokError(error)) {
+          setDemoLimitReached(true);
+          setByokReason(error.message || "");
+          setByokOpen(true);
+        }
         const fallback = getQuestions(role, difficulty, count);
         setQuestions(fallback);
         setAnswers(new Array(fallback.length).fill(""));
@@ -257,7 +271,12 @@ export default function Interview() {
         activeQuestionText
       );
       setHints((prev) => ({ ...prev, [currentQuestion]: hintText }));
-    } catch {
+    } catch (error) {
+      if (isDemoOrByokError(error)) {
+        setDemoLimitReached(true);
+        setByokReason(error.message || "");
+        setByokOpen(true);
+      }
       setHints((prev) => ({
         ...prev,
         [currentQuestion]:
@@ -281,7 +300,12 @@ export default function Interview() {
         currentAnswer
       );
       setFollowUps((prev) => ({ ...prev, [currentQuestion]: q }));
-    } catch {
+    } catch (error) {
+      if (isDemoOrByokError(error)) {
+        setDemoLimitReached(true);
+        setByokReason(error.message || "");
+        setByokOpen(true);
+      }
       setFollowUps((prev) => ({
         ...prev,
         [currentQuestion]:
@@ -482,8 +506,21 @@ export default function Interview() {
           </div>
 
           {apiError && (
-            <div className="mb-6 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-200">
-              AI quota limit reached. Using curated interview questions for this session.
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-200">
+              <span>
+                {demoLimitReached
+                  ? "Free demo limit reached. Sign in and add your own free Gemini API key to unlock AI questions, hints, and evaluations."
+                  : "AI quota limit reached. Using curated interview questions for this session."}
+              </span>
+              {demoLimitReached && (
+                <button
+                  type="button"
+                  onClick={() => setByokOpen(true)}
+                  className="shrink-0 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+                >
+                  Sign In & Add Key →
+                </button>
+              )}
             </div>
           )}
 
@@ -732,6 +769,16 @@ export default function Interview() {
       </main>
 
       <Footer />
+
+      <ByokModal
+        open={byokOpen}
+        onClose={() => setByokOpen(false)}
+        reason={byokReason}
+        onSaved={() => {
+          setDemoLimitReached(false);
+          setApiError(false);
+        }}
+      />
     </div>
   );
 }
