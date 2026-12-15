@@ -183,17 +183,21 @@ async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
   }
 
   try {
-    const { data } = await admin
+    const { data, error: selectErr } = await admin
       .from("api_rate_limits")
       .select("request_count, window_start")
       .eq("rate_key", rateKey)
       .maybeSingle();
 
+    if (selectErr) {
+      throw selectErr;
+    }
+
     const windowExpired =
       !data || now - new Date(data.window_start).getTime() > windowMs;
 
     if (windowExpired) {
-      await admin.from("api_rate_limits").upsert(
+      const { error: upsertErr } = await admin.from("api_rate_limits").upsert(
         {
           rate_key: rateKey,
           request_count: 1,
@@ -202,6 +206,7 @@ async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
         },
         { onConflict: "rate_key" }
       );
+      if (upsertErr) throw upsertErr;
       return { allowed: true, remaining: maxCount - 1 };
     }
 
@@ -210,7 +215,7 @@ async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
     }
 
     const nextCount = data.request_count + 1;
-    await admin
+    const { error: updateErr } = await admin
       .from("api_rate_limits")
       .update({
         request_count: nextCount,
@@ -218,9 +223,20 @@ async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
       })
       .eq("rate_key", rateKey);
 
+    if (updateErr) throw updateErr;
     return { allowed: true, remaining: maxCount - nextCount };
   } catch {
-    return { allowed: true, remaining: 1 };
+    // Fallback to in-memory rate limiting if DB is unreachable or unprivileged
+    const entry = memoryRateLimits.get(rateKey);
+    if (!entry || now - entry.windowStart > windowMs) {
+      memoryRateLimits.set(rateKey, { count: 1, windowStart: now });
+      return { allowed: true, remaining: maxCount - 1 };
+    }
+    if (entry.count >= maxCount) {
+      return { allowed: false, remaining: 0 };
+    }
+    entry.count += 1;
+    return { allowed: true, remaining: maxCount - entry.count };
   }
 }
 
