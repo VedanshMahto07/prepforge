@@ -55,7 +55,7 @@ export default function ByokModal({ open, onClose, onSaved, reason }) {
               Sign in first so your Gemini API key can be encrypted and stored securely under your account.
             </p>
             <Link
-              to="/auth"
+              to="/auth?next=/settings?tab=api-key"
               onClick={onClose}
               className="block w-full rounded-lg bg-white py-2.5 text-center text-xs font-semibold text-black transition hover:bg-zinc-200"
             >

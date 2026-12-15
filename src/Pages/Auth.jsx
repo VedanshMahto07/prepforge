@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { useAuth } from "../Context/AuthContext.jsx";
 
 export default function Auth() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = searchParams.get("next") || "/dashboard";
   const { user, isConfigured, signInWithEmail, signUpWithEmail, signInWithGoogle } =
     useAuth();
 
@@ -18,7 +20,7 @@ export default function Auth() {
   const [message, setMessage] = useState("");
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={nextPath} replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -30,7 +32,7 @@ export default function Auth() {
     try {
       if (mode === "signin") {
         await signInWithEmail(email, password);
-        navigate("/dashboard");
+        navigate(nextPath);
       } else {
         await signUpWithEmail(email, password, fullName);
         setMessage(
@@ -198,6 +200,28 @@ export default function Auth() {
               {mode === "signin" ? "Sign Up" : "Sign In"}
             </button>
           </p>
+
+          <div className="mt-6 rounded-xl border border-white/[0.08] bg-black p-4 text-xs leading-relaxed text-zinc-400">
+            <p className="font-medium text-zinc-200">
+              Want unlimited AI interviews &amp; Mentor chats?
+            </p>
+            <p className="mt-1">
+              After signing in, open{" "}
+              <span className="font-medium text-white">
+                Settings → Gemini API Key
+              </span>{" "}
+              to paste your free key from{" "}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-indigo-400 underline"
+              >
+                Google AI Studio
+              </a>
+              .
+            </p>
+          </div>
         </div>
       </main>
 

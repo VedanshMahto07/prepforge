@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { useAuth } from "../Context/AuthContext.jsx";
@@ -17,7 +17,6 @@ import {
   fetchByokStatus,
   saveByokKey,
 } from "../Services/Gemini.js";
-import { useEffect } from "react";
 
 const sections = [
   { id: "profile", label: "Profile & Account" },
@@ -37,8 +36,12 @@ const goalPresets = [3, 5, 7, 10];
 
 export default function Settings() {
   const { user, signOut } = useAuth();
+  const [searchParams] = useSearchParams();
   const [initial] = useState(() => getUserSettings());
-  const [activeTab, setActiveTab] = useState("profile");
+  const requestedTab = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState(() =>
+    sections.some((s) => s.id === requestedTab) ? requestedTab : "profile"
+  );
   const [avatarError, setAvatarError] = useState(false);
 
   const [fullName, setFullName] = useState(

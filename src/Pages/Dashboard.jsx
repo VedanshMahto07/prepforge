@@ -11,6 +11,7 @@ import {
   getBookmarks,
   getUserSettings,
 } from "../Services/UserDataStorage.js";
+import { fetchByokStatus } from "../Services/Gemini.js";
 
 function toDateKey(dateInput) {
   const d = new Date(dateInput);
@@ -30,6 +31,7 @@ export default function Dashboard() {
   const [hoveredDay, setHoveredDay] = useState(null);
   const [settings] = useState(() => getUserSettings());
   const [bookmarks] = useState(() => getBookmarks());
+  const [hasByokKey, setHasByokKey] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -37,9 +39,13 @@ export default function Dashboard() {
 
     async function load() {
       setLoading(true);
-      const data = await fetchUserHistory(user.id);
+      const [data, keyStatus] = await Promise.all([
+        fetchUserHistory(user.id),
+        fetchByokStatus(),
+      ]);
       if (active) {
         setSessions(data);
+        setHasByokKey(Boolean(keyStatus?.hasKey));
         setLoading(false);
       }
     }
@@ -389,6 +395,22 @@ export default function Dashboard() {
               </div>
             </div>
           </section>
+
+          {/* Optional BYOK Setup Banner for Signed-In Users Without a Key */}
+          {user && !hasByokKey && !loading && (
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-indigo-400/25 bg-indigo-500/[0.06] px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-xs text-zinc-300">
+                <strong className="text-white">Free demo quota active.</strong>{" "}
+                Connect your own free Google Gemini API key for unlimited mock interviews, ATS scans, and Mentor chats.
+              </p>
+              <Link
+                to="/settings?tab=api-key"
+                className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+              >
+                Add Gemini Key →
+              </Link>
+            </div>
+          )}
 
           {/* Top Analytics Row: Average Score Gauge + KPI Grid */}
           <section className="grid gap-4 lg:grid-cols-12">
