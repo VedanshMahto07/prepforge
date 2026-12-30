@@ -2,6 +2,7 @@ import { supabase } from "./Supabase.js";
 
 const BOOKMARKS_KEY = "prepforge_bookmarks_v1";
 const SETTINGS_KEY = "prepforge_user_settings_v1";
+const WEAK_SPOTS_KEY = "prepforge_weak_spots_v1";
 
 const DEFAULT_SETTINGS = {
   targetRole: "",
@@ -165,4 +166,73 @@ export async function fetchCloudPreferences(userId) {
   } catch {
     return { settings: getUserSettings(), bookmarks: getBookmarks() };
   }
+}
+
+// ─── Weak-Spot Spaced Repetition Queue ────────────────────────────────────────
+
+export function getWeakSpots() {
+  try {
+    const raw = localStorage.getItem(WEAK_SPOTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordWeakSpotsFromSession({
+  questions = [],
+  questionScores = [],
+  role = "General",
+  difficulty = "Medium",
+}) {
+  if (!questions.length || !questionScores.length) return getWeakSpots();
+
+  const current = getWeakSpots();
+  const map = new Map(current.map((item) => [item.question, item]));
+  const now = Date.now();
+
+  questions.forEach((q, idx) => {
+    const entry = questionScores[idx];
+    if (!entry || typeof entry.score !== "number") return;
+    const existing = map.get(q);
+
+    if (entry.score < 6) {
+      const attempts = (existing?.attempts || 0) + 1;
+      const delayHours = attempts === 1 ? 24 : 48;
+      map.set(q, {
+        question: q,
+        role,
+        difficulty,
+        lastScore: entry.score,
+        attempts,
+        lastSeenAt: new Date(now).toISOString(),
+        nextReviewAt: new Date(now + delayHours * 3600 * 1000).toISOString(),
+      });
+    } else if (existing && entry.score >= 7) {
+      // Mastered on retry — graduate out of the weak-spot queue
+      map.delete(q);
+    }
+  });
+
+  const updated = Array.from(map.values()).sort(
+    (a, b) => new Date(b.lastSeenAt) - new Date(a.lastSeenAt)
+  );
+  try {
+    localStorage.setItem(WEAK_SPOTS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+  return updated;
+}
+
+export function removeWeakSpot(questionText) {
+  const updated = getWeakSpots().filter((w) => w.question !== questionText);
+  try {
+    localStorage.setItem(WEAK_SPOTS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+  return updated;
 }

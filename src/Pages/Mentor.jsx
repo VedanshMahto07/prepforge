@@ -4,7 +4,8 @@ import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import ByokModal from "../Components/ByokModal.jsx";
 import { roles } from "../Data/Roles.js";
-import { analyzeResumeMatch, askMentor } from "../Services/Gemini.js";
+import { analyzeResumeMatch, askMentor, generateQuestions } from "../Services/Gemini.js";
+import { fetchGitHubRepoContext } from "../Services/GitHubGriller.js";
 import { extractTextFromResumeFile } from "../Services/ResumeParser.js";
 import { getUserSettings } from "../Services/UserDataStorage.js";
 
@@ -61,6 +62,14 @@ export default function Mentor() {
   const [atsResult, setAtsResult] = useState(null);
   const [analyzingAts, setAnalyzingAts] = useState(false);
   const [atsError, setAtsError] = useState("");
+
+  // GitHub Repo Griller state
+  const [repoUrl, setRepoUrl] = useState("");
+  const [repoContext, setRepoContext] = useState(null);
+  const [grillQuestions, setGrillQuestions] = useState([]);
+  const [grillingRepo, setGrillingRepo] = useState(false);
+  const [repoError, setRepoError] = useState("");
+
   const [byokOpen, setByokOpen] = useState(false);
   const [byokReason, setByokReason] = useState("");
 
@@ -178,6 +187,51 @@ export default function Mentor() {
     }
   };
 
+  const handleGrillRepo = async () => {
+    setRepoError("");
+    setGrillingRepo(true);
+    try {
+      const ctx = await fetchGitHubRepoContext(repoUrl);
+      setRepoContext(ctx);
+      const repoFocus = [
+        `GitHub Repository: ${ctx.fullName}`,
+        `Description: ${ctx.description}`,
+        `Languages: ${ctx.languages.join(", ") || ctx.primaryLanguage}`,
+        ctx.dependencies.length
+          ? `Dependencies: ${ctx.dependencies.join(", ")}`
+          : "",
+        ctx.readmeExcerpt ? `README Summary: ${ctx.readmeExcerpt}` : "",
+        `Ask deep architecture, trade-off, security, scaling, and debugging questions specifically about this project.`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const qs = await generateQuestions(
+        targetRole,
+        "Medium",
+        5,
+        "Technical",
+        repoFocus,
+        "Standard",
+        resumeText
+      );
+      setGrillQuestions(Array.isArray(qs) ? qs : []);
+    } catch (err) {
+      if (
+        err?.code === "DEMO_LIMIT_REACHED" ||
+        err?.code === "USER_KEY_INVALID"
+      ) {
+        setByokReason(err.message);
+        setByokOpen(true);
+      }
+      setRepoError(
+        err.message || "Could not analyze this repository right now."
+      );
+    } finally {
+      setGrillingRepo(false);
+    }
+  };
+
   const matchScore =
     typeof atsResult?.matchScore === "number" ? atsResult.matchScore : 0;
   const gaugeRadius = 38;
@@ -223,6 +277,17 @@ export default function Mentor() {
                   }`}
                 >
                   ATS &amp; JD Match
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("github")}
+                  className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition ${
+                    activeTab === "github"
+                      ? "bg-white text-black"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  GitHub Repo Griller
                 </button>
               </div>
 
@@ -427,7 +492,7 @@ export default function Mentor() {
                   </div>
                 </div>
               </section>
-            ) : (
+            ) : activeTab === "ats" ? (
               <section className="space-y-5 rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
                 <div>
                   <h2 className="text-base font-semibold text-white">
@@ -584,6 +649,118 @@ export default function Mentor() {
                         ))}
                       </div>
                     )}
+                  </div>
+                )}
+              </section>
+            ) : (
+              /* GitHub Repo Griller Panel */
+              <section className="space-y-6 rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">
+                    GitHub Repo Griller
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Paste any public GitHub repository URL. PrepForge reads its stack, dependencies, and README to generate project-specific architecture &amp; debugging questions.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <input
+                    type="text"
+                    value={repoUrl}
+                    onChange={(e) => setRepoUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo or owner/repo"
+                    className="flex-1 rounded-xl border border-white/[0.1] bg-black px-4 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleGrillRepo}
+                    disabled={grillingRepo || !repoUrl.trim()}
+                    className="shrink-0 rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {grillingRepo ? "Analyzing Repo..." : "Generate Grill Questions"}
+                  </button>
+                </div>
+
+                {repoError && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-red-300">
+                    {repoError}
+                  </div>
+                )}
+
+                {repoContext && (
+                  <div className="rounded-xl border border-white/[0.08] bg-black p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <a
+                        href={repoContext.htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-sm font-semibold text-white hover:underline"
+                      >
+                        {repoContext.fullName} ↗
+                      </a>
+                      <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
+                        <span>{repoContext.primaryLanguage}</span>
+                        <span>•</span>
+                        <span>★ {repoContext.stars}</span>
+                      </div>
+                    </div>
+                    <p className="mt-1.5 text-xs text-zinc-400">
+                      {repoContext.description}
+                    </p>
+                    {repoContext.dependencies.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {repoContext.dependencies.slice(0, 10).map((dep) => (
+                          <span
+                            key={dep}
+                            className="rounded-md border border-white/[0.08] bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                          >
+                            {dep}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {grillQuestions.length > 0 && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                        Project-Specific Interview Questions ({grillQuestions.length})
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate("/interview", {
+                            state: {
+                              role: targetRole,
+                              difficulty: "Medium",
+                              count: grillQuestions.length,
+                              interviewType: "Technical",
+                              customQuestions: grillQuestions,
+                            },
+                          })
+                        }
+                        className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+                      >
+                        Start Live Grill Interview →
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {grillQuestions.map((q, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-white/[0.08] bg-black p-4 text-sm text-zinc-200"
+                        >
+                          <span className="mr-2 font-mono text-xs text-zinc-500">
+                            Q{idx + 1}.
+                          </span>
+                          {q}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>

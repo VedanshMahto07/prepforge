@@ -1,9 +1,15 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import {
+  checkAndIncrementRateLimit,
   encryptApiKey,
   getAuthenticatedUser,
+  getClientIp,
   getSupabaseAdmin,
+  verifyRequestOrigin,
 } from "./_utils.js";
+
+const KEY_VALIDATION_LIMIT = 10; // Max 10 key-validation attempts per hour per user
+const KEY_VALIDATION_WINDOW_MS = 1000 * 60 * 60;
 
 async function validateGeminiKey(apiKey) {
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -13,6 +19,11 @@ async function validateGeminiKey(apiKey) {
 }
 
 export default async function handler(req, res) {
+  const originCheck = verifyRequestOrigin(req);
+  if (!originCheck.ok) {
+    return res.status(originCheck.status).json({ error: originCheck.error });
+  }
+
   const user = await getAuthenticatedUser(req);
   if (!user) {
     return res.status(401).json({ error: "Authentication required." });
@@ -33,7 +44,7 @@ export default async function handler(req, res) {
       .maybeSingle();
 
     if (error) {
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: "Failed to read key status." });
     }
 
     return res.status(200).json({
@@ -44,8 +55,22 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "POST") {
+    const ip = getClientIp(req);
+    const rateCheck = await checkAndIncrementRateLimit(
+      admin,
+      `keys:${user.id}:${ip}`,
+      KEY_VALIDATION_LIMIT,
+      KEY_VALIDATION_WINDOW_MS
+    );
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        error: "Too many API key validation attempts. Please wait before trying again.",
+        code: "RATE_LIMIT_EXCEEDED",
+      });
+    }
+
     const rawKey = String(req.body?.apiKey || "").trim();
-    if (!rawKey || rawKey.length < 20) {
+    if (!rawKey || rawKey.length < 20 || rawKey.length > 200) {
       return res.status(400).json({ error: "Please enter a valid Gemini API key." });
     }
 
@@ -78,7 +103,7 @@ export default async function handler(req, res) {
     );
 
     if (error) {
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: "Failed to save API key." });
     }
 
     return res.status(200).json({
@@ -100,7 +125,7 @@ export default async function handler(req, res) {
       .eq("user_id", user.id);
 
     if (error) {
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: "Failed to remove API key." });
     }
 
     return res.status(200).json({ hasKey: false, last4: null, isActive: false });

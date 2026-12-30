@@ -2,15 +2,27 @@
 import crypto from "node:crypto";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import {
+  checkAndIncrementRateLimit,
   decryptApiKey,
   getAuthenticatedUser,
   getClientIp,
   getSupabaseAdmin,
+  verifyRequestOrigin,
 } from "./_utils.js";
 
 const cooldownMap = new Map();
 const memoryCache = new Map();
-const memoryRateLimits = new Map();
+const MAX_MEMORY_CACHE_ENTRIES = 1000;
+const MAX_BODY_CHARS = 60000;
+const ALLOWED_ACTIONS = new Set([
+  "generateQuestions",
+  "evaluateInterview",
+  "generateStudyPlan",
+  "getQuestionHint",
+  "generateFollowUp",
+  "askMentor",
+  "analyzeResumeMatch",
+]);
 
 let currentKeyIndex = 0;
 const KEY_COOLDOWN_MS = 1000 * 60 * 5;
@@ -149,6 +161,10 @@ async function getSharedCache(admin, cacheKey) {
 }
 
 async function setSharedCache(admin, cacheKey, action, payload) {
+  if (memoryCache.size >= MAX_MEMORY_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey) memoryCache.delete(oldestKey);
+  }
   memoryCache.set(cacheKey, { ts: Date.now(), data: payload });
   if (!admin) return;
   try {
@@ -166,83 +182,24 @@ async function setSharedCache(admin, cacheKey, action, payload) {
   }
 }
 
-async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
-  const now = Date.now();
-
-  if (!admin) {
-    const entry = memoryRateLimits.get(rateKey);
-    if (!entry || now - entry.windowStart > windowMs) {
-      memoryRateLimits.set(rateKey, { count: 1, windowStart: now });
-      return { allowed: true, remaining: maxCount - 1 };
-    }
-    if (entry.count >= maxCount) {
-      return { allowed: false, remaining: 0 };
-    }
-    entry.count += 1;
-    return { allowed: true, remaining: maxCount - entry.count };
-  }
-
-  try {
-    const { data, error: selectErr } = await admin
-      .from("api_rate_limits")
-      .select("request_count, window_start")
-      .eq("rate_key", rateKey)
-      .maybeSingle();
-
-    if (selectErr) {
-      throw selectErr;
-    }
-
-    const windowExpired =
-      !data || now - new Date(data.window_start).getTime() > windowMs;
-
-    if (windowExpired) {
-      const { error: upsertErr } = await admin.from("api_rate_limits").upsert(
-        {
-          rate_key: rateKey,
-          request_count: 1,
-          window_start: new Date(now).toISOString(),
-          updated_at: new Date(now).toISOString(),
-        },
-        { onConflict: "rate_key" }
-      );
-      if (upsertErr) throw upsertErr;
-      return { allowed: true, remaining: maxCount - 1 };
-    }
-
-    if (data.request_count >= maxCount) {
-      return { allowed: false, remaining: 0 };
-    }
-
-    const nextCount = data.request_count + 1;
-    const { error: updateErr } = await admin
-      .from("api_rate_limits")
-      .update({
-        request_count: nextCount,
-        updated_at: new Date(now).toISOString(),
-      })
-      .eq("rate_key", rateKey);
-
-    if (updateErr) throw updateErr;
-    return { allowed: true, remaining: maxCount - nextCount };
-  } catch {
-    // Fallback to in-memory rate limiting if DB is unreachable or unprivileged
-    const entry = memoryRateLimits.get(rateKey);
-    if (!entry || now - entry.windowStart > windowMs) {
-      memoryRateLimits.set(rateKey, { count: 1, windowStart: now });
-      return { allowed: true, remaining: maxCount - 1 };
-    }
-    if (entry.count >= maxCount) {
-      return { allowed: false, remaining: 0 };
-    }
-    entry.count += 1;
-    return { allowed: true, remaining: maxCount - entry.count };
-  }
-}
-
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  const originCheck = verifyRequestOrigin(req);
+  if (!originCheck.ok) {
+    return res.status(originCheck.status).json({ error: originCheck.error });
+  }
+
+  const bodyStr = JSON.stringify(req.body || {});
+  if (bodyStr.length > MAX_BODY_CHARS) {
+    return res.status(413).json({ error: "Request payload too large." });
+  }
+
+  const { action, payload } = req.body || {};
+  if (!ALLOWED_ACTIONS.has(action)) {
+    return res.status(400).json({ error: "Invalid action requested." });
   }
 
   const admin = getSupabaseAdmin();
@@ -281,8 +238,6 @@ export default async function handler(req, res) {
       userGeminiKey = null;
     }
   }
-
-  const { action, payload } = req.body || {};
 
   // 3. Check shared cross-user cache BEFORE consuming any quota
   let sharedCacheKey = null;

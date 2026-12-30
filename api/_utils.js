@@ -74,10 +74,104 @@ export async function getAuthenticatedUser(req) {
   return data.user;
 }
 
+const memoryRateLimits = new Map();
+const MAX_MEMORY_RATE_KEYS = 2000;
+
 export function getClientIp(req) {
   const forwarded = req.headers?.["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.length > 0) {
     return forwarded.split(",")[0].trim();
   }
   return req.headers?.["x-real-ip"] || req.socket?.remoteAddress || "unknown";
+}
+
+/**
+ * Rejects cross-origin browser calls and headless requests lacking a User-Agent.
+ */
+export function verifyRequestOrigin(req) {
+  const ua = String(req.headers?.["user-agent"] || "").trim();
+  if (!ua || ua.length < 6) {
+    return { ok: false, status: 403, error: "Forbidden." };
+  }
+
+  const origin = req.headers?.origin;
+  const host = req.headers?.host;
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost !== host) {
+        return { ok: false, status: 403, error: "Cross-origin requests are not allowed." };
+      }
+    } catch {
+      return { ok: false, status: 403, error: "Invalid origin." };
+    }
+  }
+
+  return { ok: true };
+}
+
+export async function checkAndIncrementRateLimit(admin, rateKey, maxCount, windowMs) {
+  const now = Date.now();
+
+  const checkMemory = () => {
+    const entry = memoryRateLimits.get(rateKey);
+    if (!entry || now - entry.windowStart >= windowMs) {
+      if (memoryRateLimits.size >= MAX_MEMORY_RATE_KEYS) {
+        const oldestKey = memoryRateLimits.keys().next().value;
+        if (oldestKey) memoryRateLimits.delete(oldestKey);
+      }
+      memoryRateLimits.set(rateKey, { count: 1, windowStart: now });
+      return { allowed: true, remaining: maxCount - 1 };
+    }
+    if (entry.count >= maxCount) {
+      return { allowed: false, remaining: 0 };
+    }
+    entry.count += 1;
+    return { allowed: true, remaining: maxCount - entry.count };
+  };
+
+  if (!admin) {
+    return checkMemory();
+  }
+
+  try {
+    const { data, error } = await admin
+      .from("api_rate_limits")
+      .select("request_count, window_start")
+      .eq("rate_key", rateKey)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    const windowStartMs = data?.window_start ? new Date(data.window_start).getTime() : 0;
+    if (!data || now - windowStartMs >= windowMs) {
+      const { error: upsertErr } = await admin.from("api_rate_limits").upsert(
+        {
+          rate_key: rateKey,
+          request_count: 1,
+          window_start: new Date(now).toISOString(),
+        },
+        { onConflict: "rate_key" }
+      );
+      if (upsertErr) throw upsertErr;
+      return { allowed: true, remaining: maxCount - 1 };
+    }
+
+    if (data.request_count >= maxCount) {
+      return { allowed: false, remaining: 0 };
+    }
+
+    const nextCount = data.request_count + 1;
+    const { error: updateErr } = await admin
+      .from("api_rate_limits")
+      .update({
+        request_count: nextCount,
+      })
+      .eq("rate_key", rateKey);
+    if (updateErr) throw updateErr;
+
+    return { allowed: true, remaining: maxCount - nextCount };
+  } catch {
+    return checkMemory();
+  }
 }

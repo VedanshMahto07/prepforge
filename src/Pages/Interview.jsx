@@ -14,6 +14,7 @@ import {
   toggleBookmarkItem,
 } from "../Services/UserDataStorage.js";
 import { useAuth } from "../Context/AuthContext.jsx";
+import { runJavaScriptInSandbox } from "../Services/CodeRunner.js";
 
 const codeLanguages = ["JavaScript", "TypeScript", "Python", "Java", "SQL"];
 
@@ -77,6 +78,8 @@ export default function Interview() {
   // Code Editor Mode
   const [answerMode, setAnswerMode] = useState("text"); // "text" | "code"
   const [codeLang, setCodeLang] = useState("JavaScript");
+  const [codeOutputs, setCodeOutputs] = useState({});
+  const [runningCode, setRunningCode] = useState(false);
 
   // Hint & Follow-up state
   const [hints, setHints] = useState({});
@@ -316,6 +319,14 @@ export default function Interview() {
     }
   };
 
+  const handleRunCode = async () => {
+    if (runningCode || codeLang !== "JavaScript") return;
+    setRunningCode(true);
+    const result = await runJavaScriptInSandbox(currentAnswer);
+    setCodeOutputs((prev) => ({ ...prev, [currentQuestion]: result }));
+    setRunningCode(false);
+  };
+
   const handleToggleBookmark = () => {
     const updated = toggleBookmarkItem(
       {
@@ -341,14 +352,20 @@ export default function Interview() {
 
   const handleFinish = (finalAnswers) => {
     stopAudioAndVoice();
-    // Combine primary answer with any follow-up answer for evaluation
+    // Combine primary answer with any code output & follow-up answer for evaluation
     const mergedAnswers = finalAnswers.map((ans, idx) => {
+      const exec = codeOutputs[idx];
+      const execNote = exec
+        ? `\n\n[JS Sandbox Output (${exec.durationMs}ms)]: ${
+            exec.ok ? exec.logs.join(" | ") || "(no console output)" : exec.error
+          }`
+        : "";
       const fuQ = followUps[idx];
       const fuA = followUpAnswers[idx]?.trim();
       if (fuQ && fuA) {
-        return `${ans}\n\n[Follow-up: ${fuQ}]\n${fuA}`;
+        return `${ans}${execNote}\n\n[Follow-up: ${fuQ}]\n${fuA}`;
       }
-      return ans;
+      return `${ans}${execNote}`;
     });
 
     navigate("/result", {
@@ -650,17 +667,29 @@ export default function Interview() {
                 </div>
 
                 {answerMode === "code" && (
-                  <select
-                    value={codeLang}
-                    onChange={(e) => setCodeLang(e.target.value)}
-                    className="rounded-lg border border-white/[0.1] bg-black px-2.5 py-1 text-xs text-zinc-300 outline-none"
-                  >
-                    {codeLanguages.map((lang) => (
-                      <option key={lang} value={lang}>
-                        {lang}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <select
+                      value={codeLang}
+                      onChange={(e) => setCodeLang(e.target.value)}
+                      className="rounded-lg border border-white/[0.1] bg-black px-2.5 py-1 text-xs text-zinc-300 outline-none"
+                    >
+                      {codeLanguages.map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
+                      ))}
+                    </select>
+                    {codeLang === "JavaScript" && (
+                      <button
+                        type="button"
+                        onClick={handleRunCode}
+                        disabled={runningCode || !currentAnswer.trim()}
+                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:border-emerald-400/50 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {runningCode ? "Running..." : "▶ Run JS"}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -707,6 +736,41 @@ export default function Interview() {
             <div className="mt-2 flex justify-end text-xs text-zinc-500">
               {wordCount} {wordCount === 1 ? "word" : "words"} • Ctrl+Enter for next
             </div>
+
+            {answerMode === "code" && codeOutputs[currentQuestion] && (
+              <div className="mt-4 rounded-xl border border-white/[0.08] bg-black p-4 font-mono text-xs">
+                <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-500">
+                  <span>Sandbox Console ({codeLang})</span>
+                  <span
+                    className={
+                      codeOutputs[currentQuestion].ok
+                        ? "text-emerald-400"
+                        : "text-red-400"
+                    }
+                  >
+                    {codeOutputs[currentQuestion].ok
+                      ? `Executed in ${codeOutputs[currentQuestion].durationMs}ms`
+                      : "Runtime Error"}
+                  </span>
+                </div>
+                {codeOutputs[currentQuestion].logs?.length > 0 && (
+                  <pre className="whitespace-pre-wrap text-zinc-200">
+                    {codeOutputs[currentQuestion].logs.join("\n")}
+                  </pre>
+                )}
+                {codeOutputs[currentQuestion].error && (
+                  <pre className="mt-1 whitespace-pre-wrap text-red-400">
+                    {codeOutputs[currentQuestion].error}
+                  </pre>
+                )}
+                {codeOutputs[currentQuestion].ok &&
+                  codeOutputs[currentQuestion].logs?.length === 0 && (
+                    <span className="text-zinc-500">
+                      (No console output. Use console.log(...) to inspect values.)
+                    </span>
+                  )}
+              </div>
+            )}
 
             {/* AI Follow-Up Box */}
             {followUps[currentQuestion] && (

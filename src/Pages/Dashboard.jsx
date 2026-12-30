@@ -10,6 +10,8 @@ import {
 import {
   getBookmarks,
   getUserSettings,
+  getWeakSpots,
+  removeWeakSpot,
 } from "../Services/UserDataStorage.js";
 import { fetchByokStatus } from "../Services/Gemini.js";
 
@@ -31,6 +33,8 @@ export default function Dashboard() {
   const [hoveredDay, setHoveredDay] = useState(null);
   const [settings] = useState(() => getUserSettings());
   const [bookmarks] = useState(() => getBookmarks());
+  const [weakSpots, setWeakSpots] = useState(() => getWeakSpots());
+  const [nowTs] = useState(() => Date.now());
   const [hasByokKey, setHasByokKey] = useState(true);
 
   useEffect(() => {
@@ -838,6 +842,78 @@ export default function Dashboard() {
                 </div>
               )}
             </div>
+          </section>
+
+          {/* Weak-Spot Spaced Repetition Queue */}
+          <section className="rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Weak-Spot Review Queue
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Questions scored below 6/10 are queued here automatically and graduate once you score 7/10+.
+                </p>
+              </div>
+              {weakSpots.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate("/interview", {
+                      state: {
+                        role: weakSpots[0].role || "Software Engineer",
+                        difficulty: weakSpots[0].difficulty || "Medium",
+                        count: Math.min(weakSpots.length, 10),
+                        interviewType: "Mixed",
+                        customQuestions: weakSpots.slice(0, 10).map((w) => w.question),
+                      },
+                    })
+                  }
+                  className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+                >
+                  Practice Weak Queue ({Math.min(weakSpots.length, 10)}) →
+                </button>
+              )}
+            </div>
+
+            {weakSpots.length === 0 ? (
+              <p className="text-sm text-zinc-500">
+                No weak spots queued right now. Questions scored below 6/10 will appear here for spaced repetition.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {weakSpots.slice(0, 5).map((item) => {
+                  const isDue = new Date(item.nextReviewAt).getTime() <= nowTs;
+                  return (
+                    <div
+                      key={item.question}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.06] bg-black px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-zinc-100">
+                          {item.question}
+                        </p>
+                        <p className="mt-1 text-xs text-zinc-500">
+                          {item.role} • {item.difficulty} • Last score:{" "}
+                          <span className="font-mono text-amber-300">
+                            {item.lastScore}/10
+                          </span>{" "}
+                          • {isDue ? "Due for review" : `Review ${formatShortDate(item.nextReviewAt)}`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setWeakSpots(removeWeakSpot(item.question))}
+                        title="Dismiss from weak queue"
+                        className="shrink-0 rounded-md border border-white/[0.08] px-2 py-1 text-xs text-zinc-500 transition hover:border-white/20 hover:text-white"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* Recent Sessions */}

@@ -11,6 +11,7 @@ import {
 import {
   enrichBookmarkAnswers,
   getBookmarks,
+  recordWeakSpotsFromSession,
   toggleBookmarkItem,
 } from "../Services/UserDataStorage.js";
 import { useAuth } from "../Context/AuthContext.jsx";
@@ -95,6 +96,12 @@ export default function Results() {
         setAnalysis(result);
         if (result?.questionScores) {
           enrichBookmarkAnswers(questions, result.questionScores, user?.id);
+          recordWeakSpotsFromSession({
+            questions,
+            questionScores: result.questionScores,
+            role,
+            difficulty,
+          });
         }
         saveSessionWithSync(
           {
