@@ -59,7 +59,7 @@ export default function Auth() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="relative mx-auto flex w-full max-w-4xl flex-1 items-center px-6 py-8">
+      <main className="relative mx-auto flex w-full max-w-4xl flex-1 items-center px-4 py-6 sm:px-6 sm:py-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.045),transparent_70%)]"

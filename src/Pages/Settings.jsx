@@ -184,7 +184,7 @@ export default function Settings() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="flex-1 px-6 py-10">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
         <div className="mx-auto max-w-5xl">
           <div className="mb-8 border-b border-white/[0.08] pb-6">
             <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>

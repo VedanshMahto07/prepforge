@@ -242,11 +242,11 @@ export default function Mentor() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="flex-1 px-6 py-8">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-end">
             <div>
-              <h1 className="text-3xl font-semibold tracking-tight">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                 AI Mentor &amp; Resume Intelligence
               </h1>
               <p className="mt-1 text-sm text-zinc-400">
@@ -255,7 +255,7 @@ export default function Mentor() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex rounded-lg border border-white/[0.1] bg-zinc-950 p-1">
+              <div className="flex w-full flex-wrap gap-1 rounded-lg border border-white/[0.1] bg-zinc-950 p-1 sm:inline-flex sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setActiveTab("chat")}
@@ -407,7 +407,7 @@ export default function Mentor() {
             {/* Right Panel: Chat OR ATS & JD Match */}
             {activeTab === "chat" ? (
               <section className="flex h-[640px] flex-col rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
-                <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3.5 sm:px-6 sm:py-4">
                   <div>
                     <h2 className="text-sm font-semibold text-white">
                       Mentor Session

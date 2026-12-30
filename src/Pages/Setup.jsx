@@ -138,7 +138,7 @@ export default function Setup() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="flex-1 px-6 py-10">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
         <div className="mx-auto max-w-5xl">
           <div className="mb-8 text-center">
             <h1 className="mb-3 text-4xl font-semibold tracking-tight">
@@ -199,7 +199,7 @@ export default function Setup() {
               />
             </div>
 
-            <div className="grid gap-2.5 md:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4">
               {filteredRoles.map((role) => (
                 <button
                   key={role}

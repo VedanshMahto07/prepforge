@@ -323,7 +323,7 @@ export default function Dashboard() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="flex-1 px-6 py-8">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <div className="mx-auto max-w-6xl space-y-6">
           {/* Profile & Performance Hero Header */}
           <section className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-zinc-950/90 p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">

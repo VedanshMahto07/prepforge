@@ -46,7 +46,7 @@ export default function Navbar() {
 
   return (
     <nav className="sticky top-0 z-50 border-b border-white/[0.08] bg-black/80 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
         <Link to="/" className="flex items-center gap-2.5">
           <BrandLogo className="h-8 w-8" />
           <span className="text-base font-semibold tracking-tight text-white">
@@ -55,7 +55,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <div className="hidden items-center gap-7 md:flex">
+        <div className="hidden items-center gap-6 lg:flex">
           <button
             onClick={() => scrollToSection("features")}
             className="text-sm text-zinc-400 transition-colors hover:text-white"
@@ -143,7 +143,7 @@ export default function Navbar() {
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.1] bg-zinc-950 text-zinc-300 transition hover:border-white/25 md:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.1] bg-zinc-950 text-zinc-300 transition hover:border-white/25 lg:hidden"
           >
             {mobileOpen ? (
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -160,7 +160,7 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="border-t border-white/[0.08] bg-black px-6 py-4 md:hidden">
+        <div className="border-t border-white/[0.08] bg-black px-4 py-4 sm:px-6 lg:hidden">
           <div className="flex flex-col gap-3">
             <button
               onClick={() => scrollToSection("features")}

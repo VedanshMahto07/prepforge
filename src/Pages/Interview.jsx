@@ -456,7 +456,7 @@ export default function Interview() {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <Navbar />
 
-      <main className="flex-1 px-6 py-8">
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <div className="mx-auto max-w-4xl">
           {/* Top Metadata & Progress */}
           <div className="mb-6">
@@ -542,7 +542,7 @@ export default function Interview() {
           )}
 
           {/* Question Card */}
-          <div className="rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 sm:p-8">
+          <div className="rounded-2xl border border-white/[0.08] bg-zinc-950 p-4 sm:p-8">
             <div className="mb-5 flex items-start justify-between gap-4">
               <h2 className="text-xl font-semibold leading-snug text-white sm:text-2xl">
                 {activeQuestionText}
