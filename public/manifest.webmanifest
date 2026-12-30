@@ -1,0 +1,20 @@
+{
+  "name": "PrepForge — AI Mock Interview Platform",
+  "short_name": "PrepForge",
+  "description": "Practice Technical, Behavioral (STAR), and System Design interviews with AI feedback, JS code sandbox, and offline curated practice.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": ["education", "productivity", "developer"],
+  "icons": [
+    {
+      "src": "/prepforge-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
