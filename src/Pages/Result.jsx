@@ -726,16 +726,29 @@ export default function Results() {
                     </div>
 
                     {!isFallback &&
-                      analysis?.questionScores?.[index]?.suggestedAnswer && (
-                        <div className="mt-4">
-                          <h4 className="mb-2 text-xs font-medium uppercase tracking-wider text-emerald-400">
-                            AI Suggested Answer
-                          </h4>
-                          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-100">
-                            {analysis.questionScores[index].suggestedAnswer}
+                      (() => {
+                        const rawSuggested =
+                          analysis?.questionScores?.[index]?.suggestedAnswer;
+                        const isGenericPlaceholder =
+                          rawSuggested ===
+                          "Provide a structured, concept-driven explanation with concrete examples from real projects.";
+                        const displaySuggested =
+                          !isGenericPlaceholder && rawSuggested
+                            ? rawSuggested
+                            : fallbackAnswers[question];
+
+                        if (!displaySuggested) return null;
+                        return (
+                          <div className="mt-4">
+                            <h4 className="mb-2 text-xs font-medium uppercase tracking-wider text-emerald-400">
+                              AI Suggested Answer
+                            </h4>
+                            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-100">
+                              {displaySuggested}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                     {isFallback && (
                       <div className="mt-4">

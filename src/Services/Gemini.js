@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { supabase } from "./Supabase.js";
+import { fallbackAnswers } from "../Data/FallBackAnswers.js";
 
 const CACHE_KEY = "prepforge_ai_cache_v2";
 const QUESTION_CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
@@ -761,11 +762,10 @@ export async function evaluateInterview(
         technicalKnowledge: 0,
         communication: 0,
         problemSolving: 0,
-        questionScores: questions.map((_, idx) => ({
+        questionScores: questions.map((q, idx) => ({
           questionNumber: idx + 1,
           score: 0,
-          suggestedAnswer:
-            "Provide a structured, concept-driven explanation with concrete examples from real projects.",
+          suggestedAnswer: fallbackAnswers[q] || "",
         })),
       },
       questions,

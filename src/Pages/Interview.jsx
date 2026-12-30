@@ -679,7 +679,7 @@ export default function Interview() {
                         </option>
                       ))}
                     </select>
-                    {codeLang === "JavaScript" && (
+                    {codeLang === "JavaScript" ? (
                       <button
                         type="button"
                         onClick={handleRunCode}
@@ -688,6 +688,10 @@ export default function Interview() {
                       >
                         {runningCode ? "Running..." : "▶ Run JS"}
                       </button>
+                    ) : (
+                      <span className="rounded-lg border border-white/[0.08] bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-400">
+                        AI-evaluated (live run: JS)
+                      </span>
                     )}
                   </>
                 )}
