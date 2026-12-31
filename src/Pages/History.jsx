@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../Components/Navbar.jsx";
 import Footer from "../Components/Footer.jsx";
 import { useAuth } from "../Context/AuthContext.jsx";
+import { useDebouncedValue } from "../Hooks/useDebouncedValue.js";
 import {
   clearHistoryWithSync,
   deleteSessionWithSync,
@@ -11,6 +12,7 @@ import {
 } from "../Services/HistoryStorage.js";
 
 const difficultyFilters = ["All", "Easy", "Medium", "Hard"];
+const PAGE_SIZE = 10;
 
 export default function History() {
   const navigate = useNavigate();
@@ -19,8 +21,10 @@ export default function History() {
   const [loadingCloud, setLoadingCloud] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 250);
   const [difficultyFilter, setDifficultyFilter] = useState("All");
   const [sortBy, setSortBy] = useState("newest"); // "newest" | "highest" | "lowest"
+  const [currentPage, setCurrentPage] = useState(1);
   const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export default function History() {
     : null;
 
   const filteredSessions = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = debouncedSearch.trim().toLowerCase();
     const list = sessions.filter((s) => {
       const matchesDiff =
         difficultyFilter === "All" ||
@@ -89,7 +93,18 @@ export default function History() {
     return [...list].sort(
       (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
     );
-  }, [sessions, searchQuery, difficultyFilter, sortBy]);
+  }, [sessions, debouncedSearch, difficultyFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedSessions = useMemo(
+    () =>
+      filteredSessions.slice(
+        (safePage - 1) * PAGE_SIZE,
+        safePage * PAGE_SIZE
+      ),
+    [filteredSessions, safePage]
+  );
 
   const handleDelete = async (id) => {
     const updated = await deleteSessionWithSync(id, user?.id);
@@ -238,7 +253,10 @@ export default function History() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Search by role or interview style..."
                 className="w-full rounded-xl border border-white/[0.1] bg-black px-3.5 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/30 md:w-72"
               />
@@ -301,7 +319,7 @@ export default function History() {
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredSessions.map((session) => (
+              {paginatedSessions.map((session) => (
                 <div
                   key={session.id}
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-zinc-950 p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-white/20 sm:flex-row sm:items-center"
@@ -419,6 +437,39 @@ export default function History() {
                   </div>
                 </div>
               ))}
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <span className="text-xs text-zinc-500">
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(safePage * PAGE_SIZE, filteredSessions.length)} of{" "}
+                    {filteredSessions.length} sessions
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage <= 1}
+                      className="rounded-lg border border-white/[0.1] bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      ← Prev
+                    </button>
+                    <span className="font-mono text-xs text-zinc-400">
+                      {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
+                      disabled={safePage >= totalPages}
+                      className="rounded-lg border border-white/[0.1] bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -335,6 +335,8 @@ export default function Dashboard() {
                   <img
                     src={avatarUrl}
                     alt={displayName}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarError(true)}
                     className="h-16 w-16 rounded-full object-cover ring-2 ring-white/15"

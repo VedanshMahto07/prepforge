@@ -219,6 +219,8 @@ export default function Settings() {
                     <img
                       src={avatarUrl}
                       alt={displayName}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarError(true)}
                       className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15"
@@ -272,6 +274,8 @@ export default function Settings() {
                             <img
                               src={avatarUrl}
                               alt={displayName}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               onError={() => setAvatarError(true)}
                               className="h-14 w-14 rounded-full object-cover ring-1 ring-white/20"

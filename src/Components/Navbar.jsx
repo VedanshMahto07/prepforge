@@ -167,6 +167,8 @@ export default function Navbar() {
                   <img
                     src={avatarUrl}
                     alt={displayName}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarError(true)}
                     className="h-6 w-6 rounded-full object-cover ring-1 ring-white/15"
@@ -281,6 +283,8 @@ export default function Navbar() {
                     <img
                       src={avatarUrl}
                       alt={displayName}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarError(true)}
                       className="h-7 w-7 rounded-full object-cover ring-1 ring-white/15"

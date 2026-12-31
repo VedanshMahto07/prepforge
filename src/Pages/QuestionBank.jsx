@@ -7,6 +7,7 @@ import { difficulties } from "../Data/Difficulties.js";
 import { fallbackQuestions } from "../Data/FallBackQuestions.js";
 import { fallbackAnswers } from "../Data/FallBackAnswers.js";
 import { useAuth } from "../Context/AuthContext.jsx";
+import { useDebouncedValue } from "../Hooks/useDebouncedValue.js";
 import {
   getBookmarks,
   getUserSettings,
@@ -39,13 +40,17 @@ export default function QuestionBank() {
   );
   const [selectedDifficulty, setSelectedDifficulty] = useState("Medium");
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 250);
   const [revealed, setRevealed] = useState({});
   const [viewMode, setViewMode] = useState("all"); // "all" | "bookmarked"
   const [bookmarks, setBookmarks] = useState(() => getBookmarks());
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   // Custom SaaS Role Combobox state
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [roleFilter, setRoleFilter] = useState("");
+  const debouncedRoleFilter = useDebouncedValue(roleFilter, 150);
   const dropdownRef = useRef(null);
 
   useEffect(() => {
@@ -77,7 +82,14 @@ export default function QuestionBank() {
         }));
 
   const filteredQuestions = items.filter((item) =>
-    item.question.toLowerCase().includes(searchQuery.toLowerCase())
+    item.question.toLowerCase().includes(debouncedSearch.toLowerCase())
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedQuestions = filteredQuestions.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
   );
 
   const handleToggleBookmark = (questionText) => {
@@ -107,7 +119,7 @@ export default function QuestionBank() {
   };
 
   const filteredRoles = roles.filter((r) =>
-    r.toLowerCase().includes(roleFilter.toLowerCase())
+    r.toLowerCase().includes(debouncedRoleFilter.toLowerCase())
   );
 
   const toggleReveal = (index) => {
@@ -381,7 +393,8 @@ export default function QuestionBank() {
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredQuestions.map((item, index) => {
+              {paginatedQuestions.map((item, idx) => {
+                const index = (safePage - 1) * PAGE_SIZE + idx;
                 const isOpen = Boolean(revealed[index]);
                 const q = item.question;
                 const answer = item.answer;
@@ -461,6 +474,39 @@ export default function QuestionBank() {
                   </div>
                 );
               })}
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <span className="text-xs text-zinc-500">
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(safePage * PAGE_SIZE, filteredQuestions.length)} of{" "}
+                    {filteredQuestions.length} questions
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage <= 1}
+                      className="rounded-lg border border-white/[0.1] bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      ← Prev
+                    </button>
+                    <span className="font-mono text-xs text-zinc-400">
+                      {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
+                      }
+                      disabled={safePage >= totalPages}
+                      className="rounded-lg border border-white/[0.1] bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
